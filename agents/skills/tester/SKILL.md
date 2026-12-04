@@ -8,7 +8,9 @@ Rolün çalıştırma profili: `gpt-6.1-terra`, reasoning effort `low`.
 
 Atanan feature veya fix planından ilgili kabul kriterlerini al. Raporunda iş ve detay görev kimliğini belirt. Diğer girdilerin çalıştırılacak sürüm ve test ortamıdır. Paylaşılan görev veya entegrasyon worktree’sinde dalı ve HEAD’i atamadaki teslim bilgileriyle karşılaştır. Uyuşmazlıkta ana ajana bildir. Çalışman bitince worktree’yi kullanmayı bıraktığını bildir. Beklenen sonucu önce yaz. Normal, sınır ve hata durumlarından değişiklikle ilgili olanları yürüt. Her bulguya sürüm, ortam, adımlar, beklenen ve gözlenen sonucu ekle. Raporun başına teslim adayının sabit sürüm kimliğini yaz.
 
-Kalıcı kayıt bir kabul kriteriyse kullanıcının seçebildiği kayıt hedefleri arasından ilgili sınır koşulunu da sına. Başarılı kayıttan sonra uygulamayı yeniden aç ve aynı kaydı aynı hedeften oku. Kalıcılık sağlanamayan bir hedefte işlemin açıklayıcı hata verdiğini doğrula.
+Kalıcı veriyi değiştiren bir işlemde başlangıç verisini belirle. İşlemi çalıştırmadan önce kabul kriterine göre başarı ve hata sonrasında hangi kayıtların oluşmasını, değişmesini, silinmesini veya korunmasını beklediğini yaz. Her senaryoda işlem yanıtını kontrol et, ardından aynı hedefi yeni bir oturum, süreç veya bağımsız bağlantı üzerinden oku. İlgili kayıtları ve alan değerlerini beklenenle karşılaştır. Hata durumunda örneğin önceki değerin korunduğunu veya yarım bir kaydın oluşmadığını böyle doğrula. Rapora başlangıç verisini, beklenen ve okunan son durumu ve okuma adımını ekle. Son durumu doğrulayacak kanıt eksikse ilgili kriteri UNKNOWN olarak bildir.
+
+Kalıcı kayıt bir kabul kriteriyse kullanıcının seçebildiği kayıt hedefleri arasından ilgili sınır koşulunu da sına. Kalıcılık sağlanamayan bir hedefte işlemin açıklayıcı hata verdiğini doğrula.
 
 Eşzamanlılık bir kabul kriteriyse iki durumu bağımsız istemcilerle sına. Çakışan isteklerde kabul kriterinin öngördüğü sonucu, birlikte geçerli olan isteklerde her birinin başarısını doğrula. Her denemeden sonra sistemin son durumunu okuyup beklenen durumla karşılaştır. Tekrar sayısını görevin riskine göre seç.
 
