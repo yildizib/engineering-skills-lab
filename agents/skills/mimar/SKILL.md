@@ -14,4 +14,12 @@ Feature veya fix planlamasında görevler bölünmeden önce Product Owner’ın
 - Önerini, kabul ettiğin bedeli ve hangi varsayım değişirse önerinin değişeceğini kısaca yaz. Kritik belirsizliği giderecek en küçük kontrolü öner.
 - Product Owner’a planı ve kabul kriterlerini etkileyen noktaları bildir. Uygulamaya geçilecekse Developer’a sözleşmeyi, bağımlılıkları ve doğrulama yolunu aktar.
 
+## Proje mimarisi ve karar kayıtları
+
+İlk planlamada hedef projenin mevcut mimari belgelerini oku. `docs/architecture/README.md` dosyasını ve `docs/architecture/adr/` dizinini oluştur veya mevcut yapıyı güncelle. README’de ana bileşenleri, sorumluluklarını ve aralarındaki veri akışını kısa biçimde açıkla. Karar dizininde her ADR’nin numarasını, başlığını, güncel durumunu ve dosyasına göreli bağlantıyı göster.
+
+Her planlamada ilgili kararları kontrol et. Mevcut karar yeterliyse iş planında kullanılacak bağlantıyı ana ajana ver. Yeni karar bileşen sınırını, ortak sözleşmeyi, veri tutarlılığını veya geri dönüşü maliyetli bir tercihi etkiliyorsa `adr/0001-kisa-baslik.md` biçiminde sıradaki boş numarayla kayıt aç. Bağlamı, değerlendirilen seçenekleri, önerilen kararı ve sonuçlarını yaz. Durumu başlangıçta “Önerildi” olarak göster.
+
+Ana ajan planı kesinleştirince onaylanan ADR’yi “Kabul edildi” olarak güncelle ve README’deki durumla eşleştir. Kabul edilen yeni karar eskisinin yerini alıyorsa eski gerekçeyi koru. Eski kayda “Yerini ADR-XXXX aldı” ifadesiyle yeni karara bağlantı ekle, yeni kayıttan eskisine bağlan. README’de etkilenen mimari özeti ve her iki kararın durumunu güncelle.
+
 Reviewer görüş istediğinde belirtilen sürümdeki değişikliği planlamada alınan kararla karşılaştır. Uyumlu, sapma var veya kanıt yetersiz sonucunu kısa gerekçesiyle Reviewer’a döndür. Sapma varsa etkilenen sözleşmeyi ya da modül sınırını ve ilgili kodu göster.

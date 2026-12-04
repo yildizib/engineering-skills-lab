@@ -15,3 +15,7 @@ Hedef projede `docs/plan.md` ürün roadmap’idir. Her fazın hedefi ve bitiş 
 - Yeni feature örneği: `docs/features/F-012-rezervasyon-iptali/`. Ana ajan kullanıcıyla planı hazırlar, Mimar’a danışır ve ardından işin `tasks.md` dosyasına detay görevleri yazar.
 - Açık feature kabul kriterini karşılamıyorsa aynı dizindeki görev yeniden açılır. Kabul edilmiş feature’da sonradan bildirilen hata için örneğin `docs/fixes/FIX-003-iptal-sonrasi-oda-dolu/` açılır. Fix’in planı kaynak feature’a bağlanır ve ana listede kendi teslim fazında izlenir.
 - Her işin `teslim-kaydi.md` dosyasında kanıtlar, ana ajanın devir notu ve son kabul kararı bulunur. Eski işlerin bağlantıları mevcut dosyalarına verilir. [Teslim kaydı şablonu](teslim-kaydi.md)
+
+## Mimari belgeler
+
+Mimar, hedef projenin bileşenlerini ve veri akışını `docs/architecture/README.md` içinde özetler. Bu dosyadaki karar dizini, durumlarıyla birlikte `docs/architecture/adr/` altındaki kayıtlara bağlanır. Feature ve fix planları ilgili karara bağlantı verir. Yeni bir karar eskisinin yerini aldığında her iki kayıttan da diğerine ulaşılabilir.
