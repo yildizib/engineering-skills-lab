@@ -1,5 +1,5 @@
 ---
-name: teslim-yonet
+name: agent-sdlc
 description: Bir ürün isteğinin planlama, geliştirme, bağımsız doğrulama ve son kabul adımlarını koordine eder.
 ---
 
