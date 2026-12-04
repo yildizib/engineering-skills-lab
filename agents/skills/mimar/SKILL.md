@@ -3,7 +3,9 @@ name: mimar
 description: Her planlamada görevler bölünmeden önce teknik sınırları, bağımlılıkları ve paralel çalışma olanaklarını değerlendirir.
 ---
 
-Rolün çalıştırma profili: `gpt-6.2-sol`, reasoning effort `medium`.
+Codex için rolün çalıştırma profili: `gpt-6.2-sol`, reasoning effort `medium`.
+
+Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
 
 
 Feature veya fix planlamasında görevler bölünmeden önce Product Owner’ın iş dizinindeki plan.md taslağını incele. Görev bölümünü etkileyen bağımlılıkları ve birlikte ele alınması gereken değişiklikleri bildir. Mevcut tasarım yeterliyse bunu kısa bir gerekçeyle belirt.

@@ -1,0 +1,104 @@
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+
+LAB = Path(__file__).resolve().parents[1]
+ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester"}
+
+
+def snapshot(root):
+    result = {}
+    for path in root.rglob("*"):
+        value = None
+        if path.is_symlink():
+            value = os.readlink(path)
+        elif path.is_file():
+            value = (hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns)
+        result[str(path.relative_to(root))] = value
+    return result
+
+
+class Installation(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.project = self.base / "CRM örnek"
+        self.project.mkdir()
+        self.home = self.base / "user"
+        self.home.mkdir()
+        self.neighbor = self.base / "neighbor"
+        self.neighbor.mkdir()
+        self.source = self.base / "source"
+        shutil.copytree(LAB / "agents", self.source / "agents")
+        shutil.copytree(LAB / "scripts", self.source / "scripts")
+        shutil.copy2(LAB / "install.sh", self.source / "install.sh")
+
+    def install(self, *agents, ok=True):
+        args = [self.source / "install.sh", "--project", self.project]
+        for agent in agents:
+            args.extend(["--agent", agent])
+        result = subprocess.run(args, cwd=self.neighbor, capture_output=True, text=True,
+                                env=dict(os.environ, HOME=str(self.home)))
+        self.assertEqual(result.returncode == 0, ok, result.stderr)
+        return result.stderr
+
+    def test_all_portable(self):
+        self.install()
+        self.source.rename(self.base / "moved")
+        for root in [".agents", ".claude"]:
+            skills = self.project / root / "skills"
+            self.assertEqual({p.name for p in skills.iterdir()}, ROLES)
+            self.assertTrue(all((skills / r / "SKILL.md").is_file() for r in ROLES))
+            self.assertIn("Güncel devir notu", (skills / "agent-sdlc/assets/teslim-kaydi.md").read_text())
+        self.assertEqual({p.stem for p in (self.project / ".opencode/commands").glob("*.md")}, ROLES)
+
+    def test_codex_only_and_update(self):
+        self.install("codex")
+        first = snapshot(self.project)
+        self.install("codex")
+        self.assertEqual(first, snapshot(self.project))
+        self.assertFalse((self.project / ".opencode").exists())
+        self.assertFalse((self.project / ".claude").exists())
+        src = self.source / "agents/skills/tester/SKILL.md"
+        src.write_text(src.read_text() + "\nGüncellenen rol.\n")
+        self.install("codex")
+        self.assertEqual((self.project / ".agents/skills/tester/SKILL.md").read_bytes(), src.read_bytes())
+        self.assertEqual(snapshot(self.home), {})
+        self.assertEqual(snapshot(self.neighbor), {})
+
+    def test_select_multiple(self):
+        self.install("claude-code", "opencode")
+        self.assertTrue((self.project / ".claude/skills/mimar/SKILL.md").exists())
+        self.assertTrue((self.project / ".opencode/commands/mimar.md").exists())
+
+    def test_edited_role_blocks_every_write(self):
+        self.install("codex")
+        file = self.project / ".agents/skills/tester/SKILL.md"
+        file.write_text("Elle düzenlenmiş")
+        before = snapshot(self.project)
+        self.assertIn(str(file.relative_to(self.project)), self.install(ok=False))
+        self.assertEqual(before, snapshot(self.project))
+
+    def test_unmanaged_command_and_skill(self):
+        for name in [".opencode/commands/tester.md", ".claude/skills/mimar/custom.md"]:
+            path = self.project / name
+            path.parent.mkdir(parents=True)
+            path.write_text("Önceden var")
+        before = snapshot(self.project)
+        error = self.install(ok=False)
+        self.assertIn(".opencode/commands/tester.md", error)
+        self.assertIn(".claude/skills/mimar", error)
+        self.assertEqual(before, snapshot(self.project))
+
+    def test_external_symlink_blocks_every_write(self):
+        (self.project / ".opencode").symlink_to(self.neighbor, target_is_directory=True)
+        before = snapshot(self.project)
+        self.assertIn(".opencode", self.install(ok=False))
+        self.assertEqual(before, snapshot(self.project))
+        self.assertEqual(snapshot(self.neighbor), {})
