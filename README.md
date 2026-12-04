@@ -1,6 +1,6 @@
 # Engineering Skills Lab
 
-Codex’te bu dizini proje kökü olarak aç. Rol dosyaları [agents/skills](agents/skills) klasöründedir. Codex’in kullandığı `.agents` yolu aynı klasör ağacına sembolik bağlantıyla ulaşır. Tek rol için `$mimar Bu API değişikliğini incele`, tüm ekip için `$teslim-yonet Bu özelliği bağımsız alt ajanlarla geliştir ve kabul kanıtını raporla` kullan.
+Codex’te bu dizini proje kökü olarak aç. Rol dosyaları [agents/skills](agents/skills) klasöründedir. Codex’in kullandığı `.agents` yolu aynı klasör ağacına sembolik bağlantıyla ulaşır. Tek rol için `$mimar Bu API değişikliğini incele`, tüm ekip için `$agent-sdlc CRM’de müşteri atama özelliğini planla.` kullan.
 
 Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, testlerin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. Ana ajan bu işleri devralmaz. Tester’ın kanıtları ile Reviewer’ın mimari görüş içeren raporunu değerlendirir. Son kararı verir ve kabul ettiği işi kapatır. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Mimar, Developer, Tester ve Reviewer rolleri programlama dili ve teknoloji yığınından bağımsızdır.
 
