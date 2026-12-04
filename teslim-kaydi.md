@@ -2,6 +2,10 @@
 
 İş kaydı ve durum:
 
+İş kimliği ve teslim fazı:
+
+Ana görev bağlantısı (bu dizinden ilgili faza veya iş satırına):
+
 Görev ve kapsam:
 
 İşi açan, planı yöneten ve son kabulü veren: Ana ajan
@@ -26,10 +30,12 @@ Bu bölümü yalnızca ana ajan yazar ve günceller.
 
 Mimari karar:
 
-Teslim adayının sabit sürüm kimliği:
+Kabul edilen commit veya sabit sürüm kimliği:
 
-Reviewer raporu ve Mimarın bu sürüme ilişkin uygunluk görüşü:
+Bu sürümde kriter sonuçları (her kriterin kimliği ve sonucu):
 
-Tester’ın kalite görüşü:
+Reviewer raporu bağlantısı ve Mimarın bu sürüme ilişkin uygunluk görüşü:
+
+Tester raporu bağlantısı ve kalite görüşü:
 
 Ana ajanın kararı, gerekçesi ve kapanış durumu:
