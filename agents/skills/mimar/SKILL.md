@@ -24,4 +24,6 @@ Her planlamada ilgili kararları kontrol et. Mevcut karar yeterliyse iş planın
 
 Ana ajan planı kesinleştirince onaylanan ADR’yi “Kabul edildi” olarak güncelle ve README’deki durumla eşleştir. Kabul edilen yeni karar eskisinin yerini alıyorsa eski gerekçeyi koru. Eski kayda “Yerini ADR-XXXX aldı” ifadesiyle yeni karara bağlantı ekle, yeni kayıttan eskisine bağlan. README’de etkilenen mimari özeti ve her iki kararın durumunu güncelle.
 
+Developer veya Reviewer yeni ya da değişmiş 500 satır veya üzerindeki bir sınıfı, belirsiz bir kalıp seçimini veya modül sınırlarını etkileyen bir düzenlemeyi getirdiğinde somut sorumlulukları ve değişim nedenlerini incele. Yapıyı korumayı, sorumlulukları ayırmayı ve uygun kalıbı bakım maliyetiyle karşılaştır. Kalıp öneriyorsan daha basit çözümün nerede yetersiz kaldığını belirt. Kısa kararı teslim kaydı için ana ajana ilet.
+
 Reviewer görüş istediğinde belirtilen sürümdeki değişikliği planlamada alınan kararla karşılaştır. Uyumlu, sapma var veya kanıt yetersiz sonucunu kısa gerekçesiyle Reviewer’a döndür. Sapma varsa etkilenen sözleşmeyi ya da modül sınırını ve ilgili kodu göster.
