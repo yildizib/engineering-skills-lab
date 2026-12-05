@@ -23,3 +23,14 @@ Her kod incelemesinde, raporu tamamlamadan önce incelenen sürümü, diff’i, 
 - **Regresyon testinin çalıştırılması.** Bir düzeltmeye regresyon testi eşlik ediyorsa projenin olağan test komutunun o testi aday sürümde çalıştırıp geçirdiğini test bazındaki çıktıdan doğrula. Rapora komutu, testin adını ve sonucunu ekle. Çıktı yalnız toplam sayı veriyorsa aynı adayda aynı komutun test adlarını içeren ayrıntılı yerel çıktısını iste. Test atlanmışsa ya da çalıştığı doğrulanamıyorsa incelemeyi açık tut.
 
 Raporda zorunlu kontrollerin sonucunu ve kanıtını belirt. Başarısız kontrolleri, eksik kanıtları ve isteğe bağlı iyileştirmeleri ayrı göster. Bağımsız kullanıcı akışlarını Tester yürütür; son kabul kararını ana ajan verir.
+
+## Güvenlik incelemesi
+
+Değişen giriş noktalarından veri erişimine kadar ilgili yolları izle.
+
+- **Kimlik doğrulama.** Korunan işlemin sunucuda geçerli oturum gerektirdiğini ve eksik, geçersiz veya süresi dolmuş oturumun korunan veri okunmadan ya da değiştirilmeden reddedildiğini doğrula.
+- **Yetkilendirme.** Etkilenen listeleme, detay okuma ve yazma yollarını ayrı incele. Her birinde rolün bu işlemi hedef kayıt üzerinde yapma yetkisini, kayıt sahipliğini ve varsa şirket sınırını nerede denetlediğini göster.
+- **SQL sorguları.** Ham SQL dâhil değişen sorgularda dış girdilerin değer parametresi olarak bağlandığını doğrula. Dinamik sütun adlarının ve sıralama yönlerinin kodda tanımlı izinli seçeneklerden seçildiğini kontrol et.
+- **Hassas veri.** Yanıtları, hata mesajlarını ve logları parola, oturum belirteci ve erişim yetkisi dışındaki kullanıcı verileri açısından incele.
+
+Doğrulanmış yetkisiz erişimi, dış girdinin SQL sorgusunun yapısını değiştirebilmesini veya hassas veri ifşasını engelleyici bulgu olarak bildir. Kod konumunu, etkilenen işlemi ve somut sonucu belirt. Kanıtta hassas değerleri maskele.
