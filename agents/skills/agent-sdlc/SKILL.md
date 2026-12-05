@@ -3,7 +3,7 @@ name: agent-sdlc
 description: Bir ürün isteğinin planlama, geliştirme, bağımsız doğrulama ve son kabul adımlarını koordine eder.
 ---
 
-Codex için rolün çalıştırma profili: `gpt-6.2-astra`, reasoning effort `medium`. Ana oturum için bu profil başlatılırken seçilir. Yeni alt ajanı çağırırken Mimar için `gpt-6.2-sol/medium`, Developer, Tester ve Reviewer için `gpt-6.1-terra/low` seç. Model ve reasoning_effort değerlerini ayrı parametrelerle açıkça ilet. Model seçimi için bağımsız bağlam gerekiyorsa iş planını, görev kimliğini, rol yolunu ve teslim beklentisini aktar. İstenen profil kullanılamıyorsa sebebini bildir ve alternatif seçimini kullanıcıya bırak. Mevcut oturumun profili doğrulanamıyorsa bunu belirt.
+Codex için rolün çalıştırma profili: `gpt-6.2-sol`, reasoning effort `high`. Ana oturum için bu profil başlatılırken seçilir. Yeni alt ajanı çağırırken Mimar için `gpt-6.2-sol/medium`, Developer, Tester ve Reviewer için `gpt-6.1-terra/low` seç. Model ve reasoning_effort değerlerini ayrı parametrelerle açıkça ilet. Model seçimi için bağımsız bağlam gerekiyorsa iş planını, görev kimliğini, rol yolunu ve teslim beklentisini aktar. İstenen profil kullanılamıyorsa sebebini bildir ve alternatif seçimini kullanıcıya bırak. Mevcut oturumun profili doğrulanamıyorsa bunu belirt.
 
 Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
 

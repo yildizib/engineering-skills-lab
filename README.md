@@ -29,7 +29,7 @@ Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırl
 
 ## Rol modelleri
 
-Codex’te ana oturumu `gpt-6.2-astra` ve `medium` reasoning effort ile başlat. Ana ajan Mimar için `gpt-6.2-sol` / `medium`, Developer, Tester ve Reviewer için `gpt-6.1-terra` / `low` seçer. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
+Codex’te ana oturumu `gpt-6.2-sol` ve `high` reasoning effort ile başlat. Ana ajan Mimar için `gpt-6.2-sol` / `medium`, Developer, Tester ve Reviewer için `gpt-6.1-terra` / `low` seçer. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
 
 ## Fazlar ve iş kayıtları
 
