@@ -23,6 +23,8 @@ Codex ve OpenCode rolleri `.agents/skills/` altında paylaşır. Claude Code `.c
 
 Lab klonunu güncelledikten sonra aynı kurulum komutunu tekrarla. Kurucu seçili araçların dosyalarını proje kökündeki `.engineering-skills-lab.json` kaydıyla karşılaştırır. Aynı adlı mevcut roller, komutlar veya yerel düzenlemelerle çakışırsa yolları bildirir. Kurulumu Git ile paylaşırken bu kaydı da ekle.
 
+**Teslim sırası:** Product Owner + Mimar → Developer → Reviewer → Tester → zorunlu CI (tanımlıysa) → Product Owner son kabulü. Bağımsız geliştirme görevleri paralel ilerleyebilir. Birleşik adayın incelemesi, bağımsız testi ve CI kontrolleri aynı commit üzerinde sırayla yürütülür.
+
 Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, testlerin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. Ana ajan bu işleri devralmaz. Tester’ın kanıtları ile Reviewer’ın mimari görüş içeren raporunu değerlendirir. Son kararı verir ve kabul ettiği işi kapatır. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Mimar, Developer, Tester ve Reviewer rolleri programlama dili ve teknoloji yığınından bağımsızdır.
 
 ## Rol modelleri

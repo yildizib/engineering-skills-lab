@@ -28,7 +28,7 @@ Bu bölümü yalnızca ana ajan yazar ve günceller.
 
 ## Son kabul
 
-Mimari karar:
+Mimari karar ve gerekçesi (varsa sınıf tasarımı kararı dahil):
 
 Kabul edilen commit veya sabit sürüm kimliği:
 
@@ -37,5 +37,7 @@ Bu sürümde kriter sonuçları (her kriterin kimliği ve sonucu):
 Reviewer raporu bağlantısı ve Mimarın bu sürüme ilişkin uygunluk görüşü:
 
 Tester raporu bağlantısı ve kalite görüşü:
+
+Zorunlu CI sonucu, çalıştırma bağlantısı ve commit (CI tanımsızsa gerekçe, erken tetiklendiyse gerçekleşen sıra):
 
 Ana ajanın kararı, gerekçesi ve kapanış durumu:
