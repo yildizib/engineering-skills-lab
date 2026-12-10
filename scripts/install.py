@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SOURCE = Path(__file__).resolve().parents[1] / "agents/skills"
-ROLES = ("agent-sdlc", "developer", "mimar", "reviewer", "tester")
+ROLES = ("agent-sdlc", "developer", "mimar", "reviewer", "tester", "qa")
 AGENTS = ("codex", "claude-code", "opencode")
 RECORD = Path(".engineering-skills-lab.json")
 

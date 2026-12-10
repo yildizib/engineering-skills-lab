@@ -1,6 +1,8 @@
 import hashlib
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -8,7 +10,11 @@ import unittest
 
 
 LAB = Path(__file__).resolve().parents[1]
-ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester"}
+ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester", "qa"}
+NEW_RESOURCES = (
+    "agent-sdlc/assets/quality-profile.md",
+    "agent-sdlc/references/teslim-sozlesmesi.md",
+)
 
 
 def snapshot(root):
@@ -56,7 +62,17 @@ class Installation(unittest.TestCase):
             self.assertEqual({p.name for p in skills.iterdir()}, ROLES)
             self.assertTrue(all((skills / r / "SKILL.md").is_file() for r in ROLES))
             self.assertIn("Güncel devir notu", (skills / "agent-sdlc/assets/teslim-kaydi.md").read_text())
+            for resource in NEW_RESOURCES:
+                self.assertEqual((skills / resource).read_bytes(),
+                                 (LAB / "agents/skills" / resource).read_bytes())
+            self.assertEqual((skills / "qa/SKILL.md").read_bytes(),
+                             (LAB / "agents/skills/qa/SKILL.md").read_bytes())
+            for role in ROLES:
+                entry = skills / role / "SKILL.md"
+                for link in re.findall(r"\]\(([^)]+\.md)\)", entry.read_text()):
+                    self.assertTrue((entry.parent / link).is_file(), (role, link))
         self.assertEqual({p.stem for p in (self.project / ".opencode/commands").glob("*.md")}, ROLES)
+        self.assertFalse((self.project / "docs/quality-profile.md").exists())
 
     def test_codex_only_and_update(self):
         self.install("codex")
@@ -76,6 +92,55 @@ class Installation(unittest.TestCase):
         self.install("claude-code", "opencode")
         self.assertTrue((self.project / ".claude/skills/mimar/SKILL.md").exists())
         self.assertTrue((self.project / ".opencode/commands/mimar.md").exists())
+        self.assertTrue((self.project / ".claude/skills/qa/SKILL.md").exists())
+        self.assertTrue((self.project / ".agents/skills/qa/SKILL.md").exists())
+        self.assertTrue((self.project / ".opencode/commands/qa.md").exists())
+
+    def test_upgrade_five_roles_preserves_project_profile(self):
+        # Simulate the previous five-role package and installation record.
+        installer = self.source / "scripts/install.py"
+        updated_installer = installer.read_text()
+        installer.write_text(updated_installer.replace(', "qa")', ')'))
+        skills = self.source / "agents/skills"
+        shutil.rmtree(skills / "qa")
+        for relative in NEW_RESOURCES:
+            (skills / relative).unlink()
+        existing_role = skills / "tester/SKILL.md"
+        existing_role.write_text("Previous managed Tester")
+        self.install()
+        self.assertFalse((self.project / ".agents/skills/qa").exists())
+        profile = self.project / "docs/quality-profile.md"
+        profile.parent.mkdir()
+        profile.write_text("Project-owned quality profile")
+        installer.write_text(updated_installer)
+        shutil.copytree(LAB / "agents/skills/qa", skills / "qa")
+        for relative in NEW_RESOURCES:
+            shutil.copy2(LAB / "agents/skills" / relative, skills / relative)
+        shutil.copy2(LAB / "agents/skills/tester/SKILL.md", existing_role)
+        self.install()
+        self.assertEqual(profile.read_text(), "Project-owned quality profile")
+        record = json.loads((self.project / ".engineering-skills-lab.json").read_text())["files"]
+        for root in (".agents", ".claude"):
+            for relative in ("qa/SKILL.md", *NEW_RESOURCES, "tester/SKILL.md"):
+                target = Path(root, "skills", relative)
+                data = (self.project / target).read_bytes()
+                self.assertEqual(data, (LAB / "agents/skills" / relative).read_bytes())
+                self.assertEqual(record[str(target)], hashlib.sha256(data).hexdigest())
+        qa_command = self.project / ".opencode/commands/qa.md"
+        self.assertIn("`qa`", qa_command.read_text())
+        self.assertEqual(record[".opencode/commands/qa.md"],
+                         hashlib.sha256(qa_command.read_bytes()).hexdigest())
+        before = snapshot(self.project)
+        self.install()
+        self.assertEqual(before, snapshot(self.project))
+
+    def test_unmanaged_qa_blocks_every_write(self):
+        path = self.project / ".agents/skills/qa/SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text("Existing independent QA")
+        before = snapshot(self.project)
+        self.assertIn(".agents/skills/qa", self.install("codex", ok=False))
+        self.assertEqual(before, snapshot(self.project))
 
     def test_edited_role_blocks_every_write(self):
         self.install("codex")

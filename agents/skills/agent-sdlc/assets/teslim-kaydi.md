@@ -8,6 +8,8 @@ Ana görev bağlantısı (bu dizinden ilgili faza veya iş satırına):
 
 Görev ve kapsam:
 
+Uygulanan kalite profili bağlantısı:
+
 İşi açan, planı yöneten ve son kabulü veren: Ana ajan
 
 | Kriter | Beklenen davranış | Kanıt, kaynak sürüm ve güncel aday için geçerlilik gerekçesi | PASS / FAIL / UNKNOWN |
@@ -36,7 +38,9 @@ Bu sürümde kriter sonuçları (her kriterin kimliği ve sonucu):
 
 Reviewer raporu bağlantısı ve Mimarın bu sürüme ilişkin uygunluk görüşü:
 
-Tester raporu bağlantısı ve kalite görüşü:
+Tester raporu bağlantısı ve kabul kriterleri görüşü:
+
+QA raporu bağlantısı, aday commit’i, kalite sonucu ve açık riskler:
 
 Zorunlu CI sonucu, çalıştırma bağlantısı ve commit (CI tanımsızsa gerekçe, erken tetiklendiyse gerçekleşen sıra):
 

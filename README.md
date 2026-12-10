@@ -12,7 +12,7 @@ macOS veya Linux üzerinde Python 3.9+ ile yerel Lab klonundan çalıştır:
 ./install.sh --project ~/Projects/crm --agent claude-code --agent opencode
 ```
 
-Hedef dizin önceden var olmalı. Varsayılan kurulum üç aracı kapsar. Script başka bir dizinden tam yoluyla da çağrılabilir. Kurulu roller ve teslim şablonu hedef projeye kopyalanır. Yeni oturumu o projede aç.
+Hedef dizin önceden var olmalı. Varsayılan kurulum üç aracı kapsar. Script başka bir dizinden tam yoluyla da çağrılabilir. Altı rol, teslim ve kalite profili şablonları ile ortak teslim sözleşmesi hedef projeye kopyalanır. Yeni oturumu o projede aç.
 
 | Araç | Ekip akışı | Tek rol |
 |---|---|---|
@@ -23,13 +23,13 @@ Codex ve OpenCode rolleri `.agents/skills/` altında paylaşır. Claude Code `.c
 
 Lab klonunu güncelledikten sonra aynı kurulum komutunu tekrarla. Kurucu seçili araçların dosyalarını proje kökündeki `.engineering-skills-lab.json` kaydıyla karşılaştırır. Aynı adlı mevcut roller, komutlar veya yerel düzenlemelerle çakışırsa yolları bildirir. Kurulumu Git ile paylaşırken bu kaydı da ekle.
 
-**Teslim sırası:** Product Owner + Mimar → Developer → Reviewer → Tester → zorunlu CI (tanımlıysa) → Product Owner son kabulü. Bağımsız geliştirme görevleri paralel ilerleyebilir. Birleşik adayın incelemesi, bağımsız testi ve CI kontrolleri aynı commit üzerinde sırayla yürütülür.
+**Teslim sırası:** Product Owner + Mimar → Developer → Reviewer → Tester → zorunlu CI (tanımlıysa) → QA → Product Owner son kabulü. Bağımsız geliştirme görevleri paralel ilerleyebilir. Birleşik adayın incelemesi, bağımsız testi, CI kontrolleri ve kalite değerlendirmesi aynı commit üzerinde sırayla yürütülür.
 
-Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, testlerin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. Ana ajan bu işleri devralmaz. Tester’ın kanıtları ile Reviewer’ın mimari görüş içeren raporunu değerlendirir. Son kararı verir ve kabul ettiği işi kapatır. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Mimar, Developer, Tester ve Reviewer rolleri programlama dili ve teknoloji yığınından bağımsızdır.
+Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, bağımsız davranış testlerinin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. QA kalite kanıtlarının yeterliliğini, regresyon risklerini ve sürüm hazırlığını değerlendirir; her alt görev için değil, feature/fix ve planlanmış sürüm düzeyinde çalışır. Ana ajan bu işleri devralmaz. Tester’ın kanıtlarını, Reviewer’ın mimari görüş içeren raporunu ve QA’nın değerlendirmesini kullanarak son kabul kararını verir. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Uzman roller programlama dili ve teknoloji yığınından bağımsızdır.
 
 ## Rol modelleri
 
-Codex’te ana oturumu `gpt-6.2-sol` ve `high` reasoning effort ile başlat. Ana ajan Mimar için `gpt-6.2-sol` / `medium`, Developer, Tester ve Reviewer için `gpt-6.1-terra` / `low` seçer. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
+Codex’te ana oturumu `gpt-6.2-sol` ve `high` reasoning effort ile başlat. Ana ajan Mimar için `gpt-6.2-sol` / `medium`, Developer, Tester, Reviewer ve QA için `gpt-6.1-terra` / `low` seçer. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
 
 ## Fazlar ve iş kayıtları
 
@@ -38,6 +38,12 @@ Hedef projede `docs/plan.md` ürün roadmap’idir. Her fazın hedefi ve bitiş 
 - Yeni feature örneği: `docs/features/F-012-rezervasyon-iptali/`. Ana ajan kullanıcıyla planı hazırlar, Mimar’a danışır ve ardından işin `tasks.md` dosyasına detay görevleri yazar.
 - Açık feature kabul kriterini karşılamıyorsa aynı dizindeki görev yeniden açılır. Kabul edilmiş feature’da sonradan bildirilen hata için örneğin `docs/fixes/FIX-003-iptal-sonrasi-oda-dolu/` açılır. Fix’in planı kaynak feature’a bağlanır ve ana listede kendi teslim fazında izlenir.
 - Her işin `teslim-kaydi.md` dosyasında kanıtlar, ana ajanın devir notu ve son kabul kararı bulunur. Eski işlerin bağlantıları mevcut dosyalarına verilir. [Teslim kaydı şablonu](agents/skills/agent-sdlc/assets/teslim-kaydi.md)
+- Görev durumları: Bekliyor, Sürüyor, Entegrasyona hazır, Engelli, Tamamlandı. Entegrasyona hazır kaynak teslimi birleşebilir; bekleyen birleşik kontroller kanıtlanmadan tamamlanmış sayılmaz.
+- Uzmanlar [ortak teslim sözleşmesi](agents/skills/agent-sdlc/references/teslim-sozlesmesi.md) ile görev, commit, kontroller, kanıtlar ve açık noktaları bildirir.
+
+## Kalite profili
+
+İlk planlamada Product Owner, Mimar ile hedef projenin `docs/quality-profile.md` dosyasını [kalite profili şablonundan](agents/skills/agent-sdlc/assets/quality-profile.md) oluşturur veya mevcut profili günceller. Derleme ve test komutları, format/lint, kapsam hesabı, zorunlu CI, test ortamları ve projede tanımlı güvenlik/performans/sürüm kontrolleri burada kaydedilir. Kurulum mevcut proje profilini oluşturmaz veya üzerine yazmaz. Profil rol skill’lerinin asgari gerekliliklerini gevşetmez.
 
 ## Mimari belgeler
 
