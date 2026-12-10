@@ -7,6 +7,8 @@ Codex için rolün çalıştırma profili: `gpt-6.2-sol`, reasoning effort `medi
 
 Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
 
+Planlamada ve aday incelemesinde [ortak teslim sözleşmesini](../agent-sdlc/references/teslim-sozlesmesi.md) kullan. `docs/quality-profile.md` taslağında mevcut teknik komutları, test ortamlarını ve kapsam ölçümünün uygulanabilirliğini değerlendir; yeni ürün eşiği belirleme. Profil eksikse mevcut proje kaynaklarından doğrulanabilen bilgiyi ve belirsizliği ana ajana bildir.
+
 
 Feature veya fix planlamasında görevler bölünmeden önce Product Owner’ın iş dizinindeki plan.md taslağını incele. Görev bölümünü etkileyen bağımlılıkları ve birlikte ele alınması gereken değişiklikleri bildir. Mevcut tasarım yeterliyse bunu kısa bir gerekçeyle belirt.
 

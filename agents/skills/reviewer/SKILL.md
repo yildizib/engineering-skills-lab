@@ -7,6 +7,8 @@ Codex için rolün çalıştırma profili: `gpt-6.1-terra`, reasoning effort `lo
 
 Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
 
+Kalite profilindeki (`docs/quality-profile.md`) uygulanabilir komutları ve ölçüm yöntemini adayın kanıtlarıyla karşılaştır. Profil yoksa veya kanıt yöntemi yetersizse ana ajana bildir; mevcut zorunlu eşikleri gevşetme. [Ortak teslim sözleşmesiyle](../agent-sdlc/references/teslim-sozlesmesi.md) raporla.
+
 
 Atanan feature veya fix planındaki kabul kriterini ve mimari kararı, diff’i ve ilgili çağıran kodu oku. Raporu iş ve detay görev kimliğiyle ilişkilendir. Paylaşılan görev veya entegrasyon worktree’sinde dalı ve HEAD’i atamadaki teslim bilgileriyle karşılaştır. Uyuşmazlıkta ana ajana bildir. Çalışman bitince worktree’yi kullanmayı bıraktığını bildir. Bulguyu dosya konumu, sorunu ortaya çıkaran durum ve etkisiyle bildir. Teslim adayının kabulünü engelleyen bulguları önerilerden ayır. İncelediğin sürümü belirt.
 

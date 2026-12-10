@@ -1,0 +1,42 @@
+# Ortak ajan teslim sözleşmesi
+
+Her uzman, görev teslimini, engeli ve yeniden doğrulama sonucunu atamadaki alıcıya tek bir geçerli YAML kod bloğu olarak iletir (Mimar’ın aday görüşü Reviewer’a, gerekirse ana ajan üzerinden). Aşağıdaki alanları atlama; ek açıklamayı summary veya bağlantılı raporda tut. Ana ajan rapora erişebilmelidir. Ayrıntılı rapor ve logları tekrar yazmak yerine kalıcı kanıtlarına bağlantı ver. Alanlar iş kaydına aktarılabilir olmalı; rolün özel rapor yükümlülükleri devam eder.
+
+```yaml
+task: F-012/T3
+role: developer
+status: Entegrasyona hazır
+commit: abc123  # gerçek tam commit kimliği
+branch: feature/F-012-T3
+worktree: /path/to/worktree
+criteria: [K1, K2]
+checks:
+  - name: unit
+    result: PASS
+    evidence: "test komutu ve rapor yolu"
+  - name: integration
+    result: PENDING
+    reason: "T2 depolama modülü birleşince çalıştırılır"
+blockers: []
+pending: ["T2 sonrası entegrasyon testi"]
+findings: []
+summary: "Kaynak teslimi birleştirilebilir; entegrasyon doğrulaması bekliyor."
+```
+
+- `role`: mimar, developer, reviewer, tester veya qa.
+- `status`: Bekliyor, Sürüyor, Entegrasyona hazır, Engelli veya Tamamlandı. Uzman önerir, görevin gerçek durumunu PO kaydeder. Sadece Developer, birleşik adayda doğrulanacak kaynak teslimi için Entegrasyona hazır kullanır; bu durum Tamamlandı sayılmaz.
+- `commit`: doğrulanan sabit aday veya kaynak tesliminin gerçek kimliği. Planlama gibi henüz aday bulunmayan görevde `null` ve plan/ADR referansı; dal veya worktree yoksa `null` ve gerekçesi. Her kanıtın hangi sürüme ait olduğunu açıkla; önceki sürümün kanıtı güncel aday kanıtı değildir.
+- `checks`: ilgili kontrol/kriter, sonucu (PASS, FAIL, UNKNOWN, PENDING veya N/A), çalıştırılan komut/rapor/ortam ve kanıt. PENDING yalnızca henüz yapılmayan iş; UNKNOWN yetersiz kanıt; N/A gerçekten uygulanmayan kontrol ve gerekçesi. Zorunlu başarısız veya eksik kontrolü PASS/N/A yapma.
+- `blockers`, `pending`, `findings`: açık engel, kalan bağımlılık ve bulguları ayır. Bulgu için kriter/kontrol, etki, kanıt ve gerekli sorumlu; önerileri engelleyicilerden ayır. Yoksa boş liste. Raporun kapsamını `summary` içinde belirt.
+
+## Role özgü kanıtlar
+
+| Rol | Gerekli ek bilgi |
+|---|---|
+| Mimar | Plan/ADR bağlantısı, bağımlılıklar, karar gerekçesi; aday incelemesinde commit ve uyum görüşü (uyumlu/sapma var/kanıt yetersiz). |
+| Developer | Değişiklik referansı, yerel test/derleme sonuçları ve seçim gerekçesi; kapsam payı/paydasını ve yüzdeyi, bekleyen entegrasyon kontrollerini ver. |
+| Reviewer | Engelleyiciler/öneriler, dosya konumu ve etki, kontrol kanıtları, aynı commit için Mimar görüşü, varsa regresyon testi adı ve sonucu. |
+| Tester | Her kriter için beklenen/gözlenen sonuç, ortam/sürüm, senaryo kanıtı ve PASS/FAIL/UNKNOWN; önceki kanıt kullanılırsa geçerlilik gerekçesi. |
+| QA | Feature/fix veya sürüm kapsamı, aday kimliği, ilgili rapor/CI bağlantıları, kanıt boşluğu ve kalan riskler; checks içinde `name: qa-quality` satırında sonuç PASS/FAIL/UNKNOWN. |
+
+PO, raporları görev ve teslim kayıtlarında izlenebilir bağlantılarıyla tutar; uzmanların işini kendisi yapmaz.
