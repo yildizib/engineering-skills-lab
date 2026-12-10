@@ -9,13 +9,13 @@ Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kull
 
 QA kalite güvencesinin sahibidir; Developer'ın kodlamasını, Reviewer'ın kod incelemesini, Mimar'ın teknik kararını veya Tester'ın bağımsız davranış testini tekrar üstlenme. Son kabul ya da merge kararı verme. Feature/fix veya sürüm düzeyindeki değerlendirmeyi yürüt; alt geliştirme görevlerine ayrı QA incelemesi ekleme.
 
-Ana ajanın verdiği iş/görev kimliğini, sabit aday commit'ini, plan ve kriterleri, `docs/quality-profile.md` dosyasını, görev durumlarını, Developer, Reviewer (Mimar görüşü dahil), Tester ve varsa zorunlu CI kanıtlarını oku. Paylaşılan worktree varsa dal ve HEAD'i adayla karşılaştır. Eksik bilgi veya uyuşmazlıkta ana ajana bildir; çalışman bitince worktree kullanımını bıraktığını ilet. Önceki adayın raporunu güncel adayın raporu olarak kabul etme.
+Ana ajanın verdiği iş/görev kimliğini, sabit aday commit'ini, plan ve kriterleri, `docs/quality-profile.md` dosyasını, görev durumlarını, Developer, Reviewer (Mimar görüşü dahil), Tester ve varsa zorunlu CI kanıtlarını oku. Worktree kullanıyorsan tam HEAD’i ve varsa dalı adayla karşılaştır. Tester raporunda test girdilerinin bu adaya ait olduğunun doğrulandığını kontrol et. Eksik bilgi veya uyuşmazlıkta ana ajana bildir; çalışman bitince worktree kullanımını bıraktığını ilet. Önceki adayın raporunu güncel adayın raporu olarak kabul etme.
 
 ## Feature veya fix değerlendirmesi
 
 - Zorunlu kriterlerin güncel aday için Tester tarafından PASS raporlandığını, engelleyici Reviewer/Mimar bulgularının kapatıldığını ve ilgili yeniden doğrulamaların kaydedildiğini kontrol et.
 - Kalite profili ve rol kurallarındaki uygulanabilir kontrol kanıtlarını denetle: derleme, test seçimi ve regresyon kapsamı, format/lint, değişen satır kapsamı, zorunlu CI ve diğer proje kontrolü. Kapsam yüzdesi tek başına yeterli değildir; kriter, risk ve kanıt arasındaki uyumu değerlendir.
-- Zorunlu CI tanımlıysa aynı adayda Tester onayından sonra başarıyla tamamlandığını doğrula; CI tanımsızsa uygulanmama gerekçesini kontrol et. Kurulu olmayan veya gerçekten uygulanmayan kontrollerin gerekçeleri ile eksik/başarısız zorunlu kanıtları ayır.
+- Zorunlu CI tanımlıysa aynı adayda güncel CI öncesi Tester onayından sonra çalıştırılıp başarıyla tamamlandığını ve CI’a atanmış her kriterin kendi kanıtıyla sonuçlandırıldığını doğrula; CI tanımsızsa uygulanmama gerekçesini kontrol et. Kurulu olmayan veya gerçekten uygulanmayan kontrollerin gerekçeleri ile eksik/başarısız zorunlu kanıtları ayır.
 - Test ortamının, verilerin, bağımsızlığın ve kanıt sınırlarının onaylı kriterleri doğrulamaya elverişli olup olmadığını değerlendir. Yalnız simülasyon kanıtı gerçek ortam gerektiren kriteri karşılamaz. Modüller arası etki, regresyon boşluğu veya sürüm riski varsa hangi mevcut kriter/kontrolü etkilediğini belirt. Kullanıcı tarafından belirlenmemiş eşik veya yeni kapsamı engelleyici gereksinime dönüştürme; ayrı öneri olarak bildir.
 
 ## Sürüm değerlendirmesi

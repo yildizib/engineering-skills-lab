@@ -1,13 +1,14 @@
 """Install the local Engineering Skills Lab checkout into one project."""
 import argparse
+import base64
+import errno
 import fcntl
 import hashlib
 import json
 import os
 import sys
-from contextlib import ExitStack
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile
 
 SOURCE = Path(__file__).resolve().parents[1] / "agents/skills"
 ROLES = ("agent-sdlc", "developer", "mimar", "reviewer", "tester", "qa")
@@ -51,86 +52,164 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_record(path):
-    if not path.exists() and not path.is_symlink():
+def managed_root(key):
+    path = Path(key)
+    if ".." not in path.parts and str(path) == key:
+        parent = Path(*path.parts[:2])
+        if parent in (Path(".agents/skills"), Path(".claude/skills")) and len(path.parts) >= 4:
+            return parent
+        if parent == Path(".opencode/commands") and len(path.parts) == 3 and path.suffix == ".md":
+            return parent
+    raise ValueError(f"Geçersiz kurulum yolu: {key}")
+
+
+def file_hash(path):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(f"Kurulum çakışması: {path}")
+    return digest(path.read_bytes()) if path.exists() else None
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def ensure_directory(path):
+    if not path.is_dir():
+        ensure_directory(path.parent)
+        path.mkdir()
+        sync_directory(path.parent)
+
+
+def atomic_write(path, data):
+    ensure_directory(path.parent)
+    with NamedTemporaryFile(dir=path.parent, prefix=".engineering-skills-", delete=False) as temp:
+        staged = Path(temp.name)
+        try:
+            if path.exists():
+                mode = path.stat().st_mode & 0o777
+            else:
+                mask = os.umask(0)
+                os.umask(mask)
+                mode = 0o666 & ~mask
+            temp.write(data)
+            temp.flush()
+            os.fchmod(temp.fileno(), mode)
+            os.fsync(temp.fileno())
+            os.replace(staged, path)
+            sync_directory(path.parent)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def write_record(path, record):
+    atomic_write(path, (json.dumps(record, indent=2, sort_keys=True) + "\n").encode())
+
+
+def finish_transaction(root, record, state):
+    # The journal contains the intended bytes so a retry can finish even from
+    # a different package version or with a different selection of agents.
+    hashes = state["files"].copy()
+    writes = {}
+    retired = []
+    for key, operation in state["pending"].items():
+        boundary = managed_root(key)
+        path = check_path(root, key)
+        if not isinstance(operation, (list, tuple)) or len(operation) != 2:
+            raise ValueError(f"Geçersiz kurulum işlemi: {key}")
+        before, content = operation
+        if before is not None and before != state["files"].get(key):
+            raise ValueError(f"Geçersiz önceki dosya özeti: {key}")
+        if (content is None and key not in hashes) or (content is not None and not isinstance(content, str)):
+            raise ValueError(f"Geçersiz kurulum içeriği: {key}")
+        data = None if content is None else base64.b64decode(content, validate=True)
+        after = None if data is None else digest(data)
+        current = file_hash(path)
+        if current not in (before, after):
+            raise ValueError(f"Kurulum çakışması: {key}")
+        if current != after:
+            writes[path] = data
+        if data is None:
+            del hashes[key]
+            retired.append((path.parent, root / boundary))
+        else:
+            hashes[key] = after
+    for path, data in writes.items():
+        if data is None:
+            path.unlink()
+            sync_directory(path.parent)
+        else:
+            atomic_write(path, data)
+    for directory, boundary in retired:
+        while directory != boundary and not directory.is_symlink():
+            try:
+                directory.rmdir()
+                sync_directory(directory.parent)
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                if error.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                    break
+                raise
+            directory = directory.parent
+    write_record(record, {"version": 1, "files": hashes})
+    return hashes
+
+
+def installed_files(root, record):
+    if record.is_symlink() or (record.exists() and not record.is_file()):
+        raise ValueError(f"Kurulum kaydı çakışıyor: {record}")
+    if not record.exists():
         return {}
-    if path.is_symlink() or not path.is_file():
-        raise ValueError(f"Kurulum kaydı çakışıyor: {path}")
-    data = json.loads(path.read_bytes())
-    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("files"), dict):
-        raise ValueError(f"Geçersiz kurulum kaydı: {path}")
-    return data["files"]
+    state = json.loads(record.read_bytes())
+    if not isinstance(state, dict) or not isinstance(state.get("files"), dict):
+        raise ValueError(f"Geçersiz kurulum kaydı: {record}")
+    if state.get("version") == 2 and isinstance(state.get("pending"), dict):
+        recovered = finish_transaction(root, record, state)
+        print(f"{root} · Yarım kalan kurulum tamamlandı.")
+        return recovered
+    if state.get("version") != 1:
+        raise ValueError(f"Geçersiz kurulum kaydı: {record}")
+    return state["files"]
 
 
 def install(root, agents):
     folders, files = package(agents)
     record = check_path(root, RECORD)
-    previous = read_record(record)
-    hashes = previous.copy()
-    changes = {}
+    previous = installed_files(root, record)
+    selected = {folder.parent for folder in folders}
+    if "opencode" in agents:
+        selected.add(Path(".opencode/commands"))
+    pending = {}
     conflicts = []
     for folder in folders:
         path = check_path(root, folder)
         if (path.exists() or path.is_symlink()) and str(folder / "SKILL.md") not in previous:
             conflicts.append(str(folder))
+    for key in previous:
+        if managed_root(key) in selected and Path(key) not in files:
+            files[Path(key)] = None
     for relative, data in files.items():
         path = check_path(root, relative)
         key = str(relative)
-        if path.exists() or path.is_symlink():
-            if path.is_symlink() or not path.is_file() or key not in previous:
-                conflicts.append(key)
-                continue
-            current = digest(path.read_bytes())
-            if current != previous[key]:
-                conflicts.append(key)
-                continue
-            if current == digest(data):
-                continue
-        changes[path] = data
-        hashes[key] = digest(data)
+        current = file_hash(path)
+        if current is not None and current != previous.get(key):
+            conflicts.append(key)
+            continue
+        if data is None:
+            pending[key] = (current, None)
+        elif current != digest(data):
+            pending[key] = (current, base64.b64encode(data).decode("ascii"))
     if conflicts:
         raise ValueError("Kurulum çakışması:\n" + "\n".join(sorted(set(conflicts))))
-    if hashes != previous:
-        changes[record] = (json.dumps({"version": 1, "files": hashes}, sort_keys=True, indent=2) + "\n").encode()
-    # Stage all contents before replacing any existing file. Publish the record last.
-    with ExitStack() as cleanup:
-        staged = {}
-        backups = {}
-        created_dirs = []
-        published = []
-        try:
-            for path, data in changes.items():
-                missing = []
-                parent = path.parent
-                while not parent.exists():
-                    missing.append(parent)
-                    parent = parent.parent
-                for directory in reversed(missing):
-                    directory.mkdir()
-                    created_dirs.append(directory)
-                work = Path(cleanup.enter_context(TemporaryDirectory(dir=path.parent)))
-                temp = work / "new"
-                temp.write_bytes(data)
-                if path.exists():
-                    original = work / "original"
-                    os.link(path, original)
-                    backups[path] = original
-                    temp.chmod(path.stat().st_mode & 0o777)
-                staged[path] = temp
-            for path, temp in staged.items():
-                os.replace(temp, path)
-                published.append(path)
-        except BaseException:
-            for path in reversed(published):
-                if path in backups:
-                    os.replace(backups[path], path)
-                else:
-                    path.unlink()
-            cleanup.close()
-            for directory in reversed(created_dirs):
-                directory.rmdir()
-            raise
-    print(f"{root} · {len(changes)} dosya güncellendi.")
+    if pending:
+        state = {"version": 2, "files": previous, "pending": pending}
+        write_record(record, state)
+        finish_transaction(root, record, state)
+    print(f"{root} · {len(pending)} dosya güncellendi.")
 
 
 def main():

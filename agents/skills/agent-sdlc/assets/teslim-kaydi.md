@@ -12,8 +12,8 @@ Uygulanan kalite profili bağlantısı:
 
 İşi açan, planı yöneten ve son kabulü veren: Ana ajan
 
-| Kriter | Beklenen davranış | Kanıt, kaynak sürüm ve güncel aday için geçerlilik gerekçesi | PASS / FAIL / UNKNOWN |
-|---|---|---|---|
+| Kriter | Beklenen davranış | Sorumlu, ortam ve aşama | Kanıt, kaynak sürüm ve güncel aday için geçerlilik gerekçesi | Sonuç (CI beklerken PENDING) |
+|---|---|---|---|---|
 
 ## Güncel devir notu
 
@@ -38,7 +38,7 @@ Bu sürümde kriter sonuçları (her kriterin kimliği ve sonucu):
 
 Reviewer raporu bağlantısı ve Mimarın bu sürüme ilişkin uygunluk görüşü:
 
-Tester raporu bağlantısı ve kabul kriterleri görüşü:
+Tester raporu, CI öncesi onay zamanı ve her kriterin son sonucu:
 
 QA raporu bağlantısı, aday commit’i, kalite sonucu ve açık riskler:
 
