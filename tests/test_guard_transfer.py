@@ -138,19 +138,27 @@ class TransferTests(unittest.TestCase):
         ):
             with self.subTest(request_id=request_id):
                 request = replace(self.request, request_id=request_id)
-                with patch.object(transfer.os, "read", side_effect=failure):
+                read = os.read
+                def fail_source(fd, size):
+                    if fd == first[0]:
+                        raise failure
+                    return read(fd, size)
+                with patch.object(transfer.os, "read", side_effect=fail_source):
                     result = self.run_transfer([first, second], request)
                 self.assertEqual((result["reason"], result["attempts"]), ("read_failure", 1))
 
     def test_local_failures_never_auto_retry(self):
         pairs = [self.pair(b"a")[0] for _ in range(3)]
-        with patch.object(transfer.os, "read",
-                          side_effect=BlockingIOError(errno.EAGAIN, "transient")):
+        read = os.read
+        def fail_source(fd, size):
+            if fd == pairs[0][0]:
+                raise BlockingIOError(errno.EAGAIN, "transient")
+            return read(fd, size)
+        with patch.object(transfer.os, "read", side_effect=fail_source):
             result = self.run_transfer(pairs)
         self.assertEqual((result["attempts"], result["transferred_bytes"]), (1, 0))
         request = replace(self.request, request_id="native")
-        with patch.object(transfer.os, "read",
-                          side_effect=BlockingIOError(errno.EAGAIN, "transient")):
+        with patch.object(transfer.os, "read", side_effect=fail_source):
             result = self.run_transfer(pairs, request)
         self.assertEqual(result["attempts"], 1)
 
