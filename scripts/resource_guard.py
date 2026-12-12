@@ -41,6 +41,9 @@ def check_unresolved_runs():
         record = json.loads(path.read_text())
         if not isinstance(record, dict) or record.get("status") not in ("PASS", "FAIL"):
             raise ValueError("An unfinished or unverifiable run requires reconciliation")
+    for path in STATE.glob("transition-*.json"):
+        from scripts import guard_transition
+        guard_transition.require_closed_record(path)
 
 
 def reconcile_run(run_id, verify=None):
