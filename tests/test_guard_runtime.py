@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -41,12 +42,16 @@ class RuntimeBoundary(unittest.TestCase):
 
     def execute(self, request=None, **options):
         options.setdefault("verify_request", lambda request, command: True)
-        options.setdefault("verify_quiescent", lambda pid: True)
+        options.setdefault("verify_no_handoff", lambda command: True)
+        options.setdefault("verify_quiescent", lambda identity, observation: True)
         return runtime.run(request or self.request, self.command, 1, **options)
 
     def test_no_authority_or_native_denial_cannot_execute(self):
         result = runtime.run(self.request, self.command, 1)
         self.assertEqual(result["reason"], "missing_trusted_request_or_command")
+        self.assertEqual(runtime.run(self.request, self.command, 1,
+                                     verify_request=lambda *args: True)["reason"],
+                         "unverified_process_containment")
         self.assertEqual(self.execute(verify_request=lambda request, command: False)["reason"],
                          "untrusted_request_evidence")
         self.assertEqual(self.execute(replace(self.request, native_permission="deny"))["reason"],
@@ -100,10 +105,26 @@ class RuntimeBoundary(unittest.TestCase):
     def test_timeout_preserves_unknown_record(self):
         slow = [sys.executable, "-c", "import time; time.sleep(2)"]
         result = runtime.run(self.request, slow, 1, timeout=0.05,
-                             verify_request=lambda request, command: True)
+                             verify_request=lambda request, command: True,
+                             verify_no_handoff=lambda command: True)
         self.assertEqual(result["reason"], "timeout")
         self.assertEqual(json.loads(next(v1.STATE.glob("v2-run-*")).read_text())["status"],
                          "UNKNOWN")
+
+    def test_live_descendant_prevents_completion_despite_fixture_callback(self):
+        child = ("import subprocess,sys,time\n"
+                 "subprocess.Popen([sys.executable,'-c','import time; time.sleep(0.6)'])\n"
+                 "time.sleep(0.05)\n")
+        try:
+            result = runtime.run(self.request, [sys.executable, "-c", child], 1,
+                                 verify_request=lambda *args: True,
+                                 verify_no_handoff=lambda command: True,
+                                 verify_quiescent=lambda identity, observation: True)
+            self.assertEqual(result["process_state"], "UNKNOWN")
+            record = json.loads(next(v1.STATE.glob("v2-run-*")).read_text())
+            self.assertEqual(record["observation"]["status"], "LIVE")
+        finally:
+            time.sleep(0.7)  # Let this disposable, non-detached child finish.
 
     def test_legacy_lock_contends_across_processes(self):
         env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(self.home),
@@ -156,7 +177,8 @@ class RuntimeBoundary(unittest.TestCase):
 
     def test_invalid_parameters_do_not_launch(self):
         self.assertEqual(runtime.run(self.request, self.command, 0,
-                                     verify_request=lambda *args: True)["reason"], "invalid_peak")
+                                     verify_request=lambda *args: True,
+                                     verify_no_handoff=lambda command: True)["reason"], "invalid_peak")
         self.assertEqual(self.execute(timeout=float("nan"))["reason"], "invalid_timeout")
         self.assertEqual(self.execute(replace(self.request, requested_bytes=None))["reason"],
                          "unknown_or_invalid_cost")
@@ -165,7 +187,8 @@ class RuntimeBoundary(unittest.TestCase):
     def test_launch_failure_preserves_charge_and_unresolved_record(self):
         command = [str(self.root / "missing-executable")]
         with self.assertRaises(FileNotFoundError):
-            runtime.run(self.request, command, 1, verify_request=lambda *args: True)
+            runtime.run(self.request, command, 1, verify_request=lambda *args: True,
+                        verify_no_handoff=lambda command: True)
         self.assertEqual(json.loads(next(v1.STATE.glob("v2-run-*")).read_text())["status"],
                          "UNKNOWN")
         self.assertEqual(json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())["charged"],

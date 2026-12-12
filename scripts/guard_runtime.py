@@ -6,6 +6,7 @@ Unknown process state and reserved transfer budget are deliberately retained.
 """
 
 from dataclasses import replace
+from dataclasses import asdict
 import hashlib
 import json
 import math
@@ -15,6 +16,7 @@ import subprocess
 import time
 
 from scripts import guard_contract as contract
+from scripts import guard_process
 from scripts import resource_guard as v1
 
 
@@ -47,7 +49,8 @@ def check_open_runs():
 
 
 def run(request, command, peak_gib, volumes=(), approval=None, now=None,
-        verify_request=None, verify_user_approval=None, verify_quiescent=None, timeout=None):
+        verify_request=None, verify_user_approval=None, verify_quiescent=None, timeout=None,
+        verify_no_handoff=None):
     """Execute a verified structured request or fail closed.
 
     verify_request must establish authority and bind *both* the request and
@@ -58,6 +61,12 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
     if (not callable(verify_request) or not isinstance(command, (list, tuple)) or not command
             or not all(isinstance(x, str) and x for x in command)):
         return {"decision": "DENY", "reason": "missing_trusted_request_or_command"}
+    if not callable(verify_no_handoff) or verify_no_handoff(tuple(command)) is not True:
+        return {"decision": "DENY", "reason": "unverified_process_containment"}
+    try:
+        process_source = guard_process.MacProcessSource()
+    except OSError:
+        return {"decision": "DENY", "reason": "process_identity_unavailable"}
     if not contract.valid_identity(request.identity):
         return {"decision": "DENY", "reason": "unverified_identity"}
     if request.command or request.operation not in ("download", "install"):
@@ -109,14 +118,20 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         try:
             process = subprocess.Popen(command, pass_fds=(fd,), start_new_session=True)
             record["child_pid"] = process.pid
+            identity = guard_process.capture(process, process_source)
+            record["identity"] = asdict(identity)
             v1.save(path, record)
             try:
                 code = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+                record["observation"] = guard_process.cancel_child(
+                    process, identity, process_source, 1)
                 return {"decision": "UNKNOWN", "reason": "timeout"}
-            if callable(verify_quiescent) and verify_quiescent(process.pid) is True:
+            observation = guard_process.observe_group(identity, process_source)
+            record["observation"] = observation
+            if (observation.get("reason") == "absence_not_containment"
+                    and callable(verify_quiescent)
+                    and verify_quiescent(identity, observation) is True):
                 record["status"] = "PASS" if code == 0 else "FAIL"
             else:
                 record["status"] = "UNKNOWN"

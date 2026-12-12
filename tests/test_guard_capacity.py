@@ -114,7 +114,8 @@ class CapacityTests(unittest.TestCase):
         ]
         result = capacity.run("light", ((self.root, 1),),
                               [sys.executable, "-c", "import time; time.sleep(2)"],
-                              lambda *args: True, lambda pid: True)
+                              lambda *args: True, lambda identity, observation: True,
+                              verify_no_handoff=lambda command: True)
         self.assertEqual((result["outcome"], result["status"]), ("disk_limit", "UNKNOWN"))
         with self.assertRaisesRegex(ValueError, "unresolved capacity"):
             with v1.reservation():
@@ -122,10 +123,19 @@ class CapacityTests(unittest.TestCase):
 
     def test_launch_failure_retains_unknown_record(self):
         with self.assertRaises(FileNotFoundError):
-            capacity.run("light", (), [str(self.root / "missing")], lambda *args: True)
+            capacity.run("light", (), [str(self.root / "missing")], lambda *args: True,
+                         verify_no_handoff=lambda command: True)
         with self.assertRaisesRegex(ValueError, "unresolved capacity"):
             with v1.reservation():
                 self.fail("Launch failure needs reconciliation")
+
+    def test_unverified_containment_blocks_before_launch(self):
+        marker = self.root / "marker"
+        with self.assertRaisesRegex(ValueError, "containment"):
+            capacity.run("light", (), [sys.executable, "-c",
+                                       "open(%r,'w').close()" % str(marker)],
+                         lambda *args: True)
+        self.assertFalse(marker.exists())
 
 
 if __name__ == "__main__":

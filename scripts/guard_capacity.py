@@ -5,7 +5,7 @@ cannot overlap. The verifier is an integration boundary, not an agent claim.
 """
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import fcntl
 import json
 import math
@@ -15,6 +15,7 @@ import subprocess
 import uuid
 
 from scripts import resource_guard as v1
+from scripts import guard_process
 
 
 LIMITS = {"light": 3, "emulator": 1}
@@ -129,7 +130,7 @@ def finish(lease, verify_quiescent=None):
         lease.fd = -1
 
 
-def _monitor(lease, process, interval=0.1):
+def _monitor(lease, process, identity, source, interval=0.1):
     """Stop only this owned child on unsafe free space; never infer quiescence."""
     if lease.owner != os.getpid() or lease.fd < 0 or not math.isfinite(interval) or interval <= 0:
         raise ValueError("Invalid monitoring request")
@@ -139,21 +140,18 @@ def _monitor(lease, process, interval=0.1):
             for path in lease.targets:
                 usage = v1.shutil.disk_usage(path)
                 if usage.free < max(floor * v1.GIB, usage.total * percent / 100):
-                    process.kill()
-                    process.wait()
-                    return "disk_limit"
+                    return "disk_limit", guard_process.cancel_child(process, identity, source, 1)
         except (OSError, ValueError):
-            process.kill()
-            process.wait()
-            return "disk_unknown"
+            return "disk_unknown", guard_process.cancel_child(process, identity, source, 1)
         try:
             process.wait(timeout=interval)
-            return "exited"
+            return "exited", guard_process.observe_group(identity, source)
         except subprocess.TimeoutExpired:
             continue
 
 
-def run(kind, requirements, command, verify, verify_quiescent=None, interval=0.1):
+def run(kind, requirements, command, verify, verify_quiescent=None, interval=0.1,
+        verify_no_handoff=None):
     """Run only a trusted non-detaching command with an inherited shared lock.
 
     The verifier must bind the exact command and establish that its work cannot
@@ -163,18 +161,32 @@ def run(kind, requirements, command, verify, verify_quiescent=None, interval=0.1
             or not all(isinstance(arg, str) and arg for arg in command)):
         raise ValueError("Unverified command")
     command = tuple(command)
+    if not callable(verify_no_handoff) or verify_no_handoff(command) is not True:
+        raise ValueError("Unverified process containment")
+    source = guard_process.MacProcessSource()
     lease = reserve(kind, requirements, lambda k, r: verify(k, r, command))
     process = None
+    identity = None
     try:
         process = subprocess.Popen(command, pass_fds=(lease.fd,), start_new_session=True)
-        outcome = _monitor(lease, process, interval)
-        status = finish(lease, (lambda: verify_quiescent(process.pid))
-                        if outcome == "exited" and callable(verify_quiescent) else None)
+        identity = guard_process.capture(process, source)
+        path = v1.STATE / ("capacity-" + lease.identifier + ".json")
+        with records_lock():
+            record = json.loads(path.read_text())
+            record["identity"] = asdict(identity)
+            v1.save(path, record)
+        outcome, observation = _monitor(lease, process, identity, source, interval)
+        with records_lock():
+            record = json.loads(path.read_text())
+            record["observation"] = observation
+            v1.save(path, record)
+        status = finish(lease, (lambda: verify_quiescent(identity, observation))
+                        if outcome == "exited" and observation.get("reason") == "absence_not_containment"
+                        and callable(verify_quiescent) else None)
         return {"outcome": outcome, "status": status, "exit_code": process.returncode}
     except BaseException:
-        if process is not None and process.poll() is None:
-            process.kill()
-            process.wait()
+        if process is not None and identity is not None and process.poll() is None:
+            guard_process.cancel_child(process, identity, source, 1)
         if lease.fd >= 0:
             finish(lease)
         raise
