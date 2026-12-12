@@ -1,14 +1,14 @@
-# F-001 — draft tasks
+# F-001 — tasks
 
 [Main work](../../tasks.md#phase-2) · [Criteria](plan.md) · [Handoff](delivery-record.md)
 
-Proposed dependencies before planning; no specialists have been assigned. Scope and task separation will be finalized after T0. All rows are F-001 leaf tasks. The owner is a proposed role until assigned.
+All rows are F-001 leaf tasks. T0 approved isolated discovery. Live pilots and protection rollout require separate authorization.
 
 | ID | Owner | Prerequisite | Criterion and completion evidence | Status |
 |---|---|---|---|---|
-| T0 | PO | F-002/T13 (product acceptance) | K1–K13: base work on the accepted immutable F-002 candidate; finalize scope, pilot authorization boundary and measurement owners from the profile, Architect opinion and preparation reports | Waiting |
-| T1 | Developer | T0 + authorization | K1, K9, K10, K13: map/create the single F-001 issue and prepare the workspace; authorized isolated client experiments, role identity, deny/allow and failure matrix, trusted approval channel or documented limitation | Waiting |
-| T2 | Developer | T1 | K1, K4, K5: shared decision and identity contract, classification, cost/approval and retry scenarios | Waiting |
+| T0 | PO | F-002/T13 (product acceptance) | K1–K13: [verified baseline and measurement decisions](delivery-record.md#current-handoff-note) | Completed |
+| T1 | Developer | T0 + authorization | K1, K9, K10, K13: [issue #13](https://github.com/yildizib/engineering-skills-lab/issues/13), separate worktree, [documented isolation limitation](t1-discovery.md); client probes NOT RUN, protection DEGRADED | Completed |
+| T2 | Developer | T1 | K1, K4, K5: shared decision and identity contract, classification, cost/approval and retry scenarios | In progress |
 | T3 | Developer | T2 | K2–K7: v1-compatible execution, resource reservation, process tracking, reuse and cancellation evidence | Waiting |
 | T4 | Developer | T3 | K7, K8, K12: recovery, maintenance preview/apply, reporting and retention boundaries | Waiting |
 | T5 | Developer | T3 | K1, K9: OpenCode adapter and sample client contract results | Waiting |
