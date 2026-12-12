@@ -105,6 +105,32 @@ test("V2 hooks register and dispose without client config", async () => {
   assert.deepEqual(observationSnapshot(), []);
 });
 
+test("normal teardown attempts every disposer in reverse order and aggregates failures", async () => {
+  const hooks = new Map();
+  const calls = [];
+  const afterFailure = new Error("after disposal failed");
+  const beforeFailure = new Error("before disposal failed");
+  const hook = async (name, callback) => {
+    hooks.set(name, callback);
+    return { dispose: async () => {
+      calls.push(name);
+      if (name === "execute.after") throw afterFailure;
+      if (name === "execute.before") throw beforeFailure;
+      hooks.delete(name);
+    } };
+  };
+  const cleanup = await plugin.setup({ permission: { hook }, tool: { hook } });
+  await hooks.get("evaluate")({ effect: "deny" });
+  assert.equal(observationSnapshot().length, 1);
+  await assert.rejects(cleanup(), (error) =>
+    error instanceof AggregateError &&
+    error.message === "Hook cleanup failed" &&
+    error.errors.length === 2 && error.errors[0] === afterFailure && error.errors[1] === beforeFailure);
+  assert.deepEqual(calls, ["execute.after", "execute.before", "evaluate"]);
+  assert.deepEqual([...hooks.keys()], ["execute.before", "execute.after"]);
+  assert.deepEqual(observationSnapshot(), []);
+});
+
 test("partial hook registration failure removes earlier hooks and propagates the original error", async () => {
   const hooks = new Map();
   const calls = [];

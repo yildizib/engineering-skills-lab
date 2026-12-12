@@ -101,7 +101,15 @@ export default {
     }
     return async () => {
       if (activeAdapter === adapter) activeAdapter = undefined;
-      for (const registration of registrations.reverse()) await registration.dispose();
+      const cleanupErrors = [];
+      for (const registration of registrations.reverse()) {
+        try {
+          await registration.dispose();
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+      }
+      if (cleanupErrors.length) throw new AggregateError(cleanupErrors, "Hook cleanup failed");
     };
   },
 };
