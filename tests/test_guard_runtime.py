@@ -31,6 +31,9 @@ class RuntimeBoundary(unittest.TestCase):
         self.disk = usage.start()
         self.addCleanup(usage.stop)
         self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
+        fd_usage = patch.object(runtime, "_disk_usage_fd", return_value=(400 * v1.GIB, 100 * v1.GIB))
+        self.fd_disk = fd_usage.start()
+        self.addCleanup(fd_usage.stop)
         identity = contract.Identity("project", "parent", "developer", "candidate", "gate", True)
         self.request = contract.Request(
             1, "one", "ask", "", identity, operation="download",
@@ -122,8 +125,69 @@ class RuntimeBoundary(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
 
+    def test_approval_expiring_during_persistence_does_not_launch_or_consume(self):
+        request = replace(self.request, requested_bytes=1_000_000_001)
+        approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                     request.requested_bytes, 150, "fixture", "user", 1)
+        clock = [100]
+        original_save = v1.save
+        def save(path, value):
+            original_save(path, value)
+            if path.name.startswith("v2-run-") and value.get("status") == "RUNNING":
+                clock[0] = 150
+        with patch.object(runtime.time, "time", side_effect=lambda: clock[0]), \
+             patch.object(v1, "save", side_effect=save):
+            result = self.execute(request, approval=approval,
+                                  verify_user_approval=lambda approval: True)
+        self.assertEqual(result["decision"], "REQUIRE_APPROVAL")
+        self.assertFalse(self.marker.exists())
+        ledger = json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())
+        self.assertEqual((ledger["charged"], ledger["requests"], ledger["approvals"]),
+                         (0, {runtime.key(request.request_id): 0}, []))
+        record = json.loads(next(v1.STATE.glob("v2-run-*")).read_text())
+        self.assertEqual((record["status"], record["launched"]), ("FAIL", False))
+        self.assertEqual(self.execute(request, approval=approval,
+                                      verify_user_approval=lambda approval: True)["reason"],
+                         "duplicate_request")
+
+    def test_target_swap_during_sample_never_launches(self):
+        target = self.root / "disk-target"
+        target.mkdir()
+        original = target.stat()
+        def swap(fd):
+            info = os.fstat(fd)
+            self.assertEqual((info.st_dev, info.st_ino), (original.st_dev, original.st_ino))
+            target.rename(self.root / "original-target")
+            target.mkdir()
+            return (400 * v1.GIB, 100 * v1.GIB)
+        self.fd_disk.side_effect = swap
+        with patch.object(runtime.Path, "cwd", return_value=target):
+            result = self.execute()
+        self.assertEqual(result["reason"], "disk_target_unverified")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
+
+    def test_target_swap_after_persistence_refunds_without_launch(self):
+        target = self.root / "disk-target"
+        target.mkdir()
+        original_save = v1.save
+        def save(path, value):
+            original_save(path, value)
+            if path.name.startswith("v2-run-") and value.get("status") == "RUNNING":
+                target.rename(self.root / "original-target")
+                target.mkdir()
+        with patch.object(runtime.Path, "cwd", return_value=target), \
+             patch.object(v1, "save", side_effect=save):
+            result = self.execute()
+        self.assertEqual(result["reason"], "disk_target_changed")
+        self.assertFalse(self.marker.exists())
+        ledger = json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())
+        self.assertEqual(ledger["charged"], 0)
+        record = json.loads(next(v1.STATE.glob("v2-run-*")).read_text())
+        self.assertEqual((record["status"], record["launched"]), ("FAIL", False))
+
     def test_disk_denial_does_not_charge_budget_or_launch(self):
-        self.disk.return_value = argparse.Namespace(total=512 * v1.GIB, free=25 * v1.GIB)
+        self.fd_disk.return_value = (512 * v1.GIB, 25 * v1.GIB)
         self.assertEqual(self.execute()["reason"], "disk_budget")
         self.assertFalse(self.marker.exists())
         self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
@@ -157,9 +221,9 @@ class RuntimeBoundary(unittest.TestCase):
         worker = [sys.executable, "-c",
                   "from pathlib import Path;import time;Path(%r).write_text('ready');time.sleep(10)"
                   % str(self.marker)]
-        safe = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
-        low = argparse.Namespace(total=400 * v1.GIB, free=19 * v1.GIB)
-        self.disk.side_effect = lambda path: low if self.marker.exists() else safe
+        safe = (400 * v1.GIB, 100 * v1.GIB)
+        low = (400 * v1.GIB, 19 * v1.GIB)
+        self.fd_disk.side_effect = lambda fd: low if self.marker.exists() else safe
         result = runtime.run(self.request, worker, 1, timeout=5,
                              verify_request=lambda *args: True,
                              verify_no_handoff=lambda command: True)
@@ -178,12 +242,12 @@ class RuntimeBoundary(unittest.TestCase):
         worker = [sys.executable, "-c",
                   "from pathlib import Path;import time;Path(%r).write_text('ready');time.sleep(10)"
                   % str(self.marker)]
-        safe = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
-        def disk(path):
+        safe = (400 * v1.GIB, 100 * v1.GIB)
+        def disk(fd):
             if self.marker.exists():
                 raise OSError("fixture capacity unavailable")
             return safe
-        self.disk.side_effect = disk
+        self.fd_disk.side_effect = disk
         result = runtime.run(self.request, worker, 1, timeout=5,
                              verify_request=lambda *args: True,
                              verify_no_handoff=lambda command: True)

@@ -7,6 +7,7 @@ Unknown process state and reserved transfer budget are deliberately retained.
 
 from dataclasses import replace
 from dataclasses import asdict
+from contextlib import contextmanager, ExitStack
 import hashlib
 import json
 import math
@@ -14,6 +15,8 @@ import os
 import re
 import subprocess
 import time
+import stat
+import tempfile
 from pathlib import Path
 
 from scripts import guard_contract as contract
@@ -52,17 +55,62 @@ def reconcile_run(request_key, verify=None):
     return guard_recovery._owner_reconcile("v2-run", request_key, verify)
 
 
-def _admitted_targets(checks):
+class DiskBudget(Exception):
+    pass
+
+
+def _disk_usage_fd(fd):
+    usage = os.fstatvfs(fd)
+    return (usage.f_blocks * usage.f_frsize, usage.f_bavail * usage.f_frsize)
+
+
+def _check_target(target):
+    path, fd, device, inode = target
+    opened = os.fstat(fd)
+    named = path.lstat()
+    if (not stat.S_ISDIR(opened.st_mode) or not stat.S_ISDIR(named.st_mode)
+            or (opened.st_dev, opened.st_ino) != (device, inode)
+            or (named.st_dev, named.st_ino) != (device, inode)):
+        raise ValueError("Disk target changed")
+
+
+@contextmanager
+def _admitted_targets(peak_gib, volumes):
+    """Pin every named target before sampling its own filesystem."""
+    paths = (Path.cwd(), v1.HOME, Path(tempfile.gettempdir()), *(Path(p).absolute() for p in volumes))
     targets = []
-    for item in checks["volumes"]:
-        path = Path(item["volume"])
-        info = path.stat()
-        if not path.is_dir():
-            raise ValueError("Unverifiable disk target")
-        targets.append((path, info.st_dev, info.st_ino))
-    if not targets:
-        raise ValueError("No admitted disk targets")
-    return tuple(targets)
+    try:
+        for path in paths:
+            before = path.lstat()
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                info = os.fstat(fd)
+            except BaseException:
+                os.close(fd)
+                raise
+            targets.append((path, fd, info.st_dev, info.st_ino))
+            if (before.st_dev, before.st_ino) != (info.st_dev, info.st_ino):
+                raise ValueError("Disk target changed during admission")
+            _check_target(targets[-1])
+        floor, percent = v1.disk_limits()
+        seen = set()
+        for target in targets:
+            path, fd, device, _ = target
+            if device in seen:
+                continue
+            seen.add(device)
+            total, free = _disk_usage_fd(fd)
+            _check_target(target)
+            if type(total) is not int or type(free) is not int or total <= 0 or not 0 <= free <= total:
+                raise ValueError("Invalid disk observation")
+            if free - peak_gib * v1.GIB < max(floor * v1.GIB, total * percent / 100) or free < 25 * v1.GIB:
+                raise DiskBudget()
+        for target in targets:
+            _check_target(target)
+        yield tuple(targets)
+    finally:
+        for _, fd, _, _ in targets:
+            os.close(fd)
 
 
 def _monitor(process, identity, source, targets, timeout):
@@ -71,15 +119,15 @@ def _monitor(process, identity, source, targets, timeout):
     while True:
         try:
             floor, percent = v1.disk_limits()
-            for path, device, inode in targets:
-                info = path.stat()
-                if not path.is_dir() or (info.st_dev, info.st_ino) != (device, inode):
-                    raise ValueError("Disk target changed")
-                usage = v1.shutil.disk_usage(path)
-                if (type(usage.total) is not int or type(usage.free) is not int
-                        or usage.total <= 0 or not 0 <= usage.free <= usage.total):
+            for target in targets:
+                _check_target(target)
+                _, fd, _, _ = target
+                total, free = _disk_usage_fd(fd)
+                _check_target(target)
+                if (type(total) is not int or type(free) is not int
+                        or total <= 0 or not 0 <= free <= total):
                     raise ValueError("Invalid disk observation")
-                if usage.free < max(floor * v1.GIB, usage.total * percent / 100):
+                if free < max(floor * v1.GIB, total * percent / 100):
                     return "disk_limit", guard_process.cancel_child(process, identity, source, 1)
         except (OSError, ValueError):
             return "disk_unknown", guard_process.cancel_child(process, identity, source, 1)
@@ -91,6 +139,18 @@ def _monitor(process, identity, source, targets, timeout):
             return "exited", guard_process.observe_group(identity, source)
         except subprocess.TimeoutExpired:
             continue
+
+
+def _not_launched(path, record, ledger_path, ledger, request_key, approval_key, reason):
+    """Settle only after recording that no child was started under the lock."""
+    record.update(status="FAIL", reason=reason, launched=False)
+    v1.save(path, record)
+    ledger["charged"] -= ledger["requests"][request_key]
+    # Preserve the request identity so replay cannot overwrite the failure record.
+    ledger["requests"][request_key] = 0
+    if approval_key:
+        ledger["approvals"].remove(approval_key)
+    v1.save(ledger_path, ledger)
 
 
 def run(request, command, peak_gib, volumes=(), approval=None, now=None,
@@ -129,7 +189,7 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
                                  or not math.isfinite(timeout) or timeout <= 0)):
         return {"decision": "DENY", "reason": "invalid_timeout"}
     command = tuple(command)
-    with v1.reservation() as fd:
+    with v1.reservation() as fd, ExitStack() as stack:
         check_open_runs()
         identity = request.identity
         scope = key(json.dumps([identity.project, identity.parent], separators=(",", ":")))
@@ -150,10 +210,12 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         approval_key = key(approval.approval_id) if approval_needed else None
         if approval_key and approval_key in ledger["approvals"]:
             return {"decision": "DENY", "reason": "approval_already_consumed"}
-        checks = v1.preflight(peak_gib, list(volumes), download=True)
-        if not checks["allowed"]:
+        try:
+            targets = stack.enter_context(_admitted_targets(peak_gib, volumes))
+        except DiskBudget:
             return {"decision": "DEFER", "reason": "disk_budget"}
-        targets = _admitted_targets(checks)
+        except (OSError, ValueError):
+            return {"decision": "DENY", "reason": "disk_target_unverified"}
         if approval_needed and not contract.valid_approval(
                 current, approval, int(time.time()), verify_user_approval):
             return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
@@ -173,6 +235,19 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         process = None
         identity = None
         try:
+            try:
+                for target in targets:
+                    _check_target(target)
+            except (OSError, ValueError):
+                _not_launched(path, record, ledger_path, ledger, request_key, approval_key,
+                              "disk_target_changed")
+                return {"decision": "DENY", "reason": "disk_target_changed"}
+            if approval_needed and (not contract.valid_approval(
+                    current, approval, int(time.time()), verify_user_approval)
+                    or int(time.time()) >= approval.expires_at):
+                _not_launched(path, record, ledger_path, ledger, request_key, approval_key,
+                              "approval_expired_before_launch")
+                return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
             process = subprocess.Popen(command, pass_fds=(fd,), start_new_session=True)
             record["child_pid"] = process.pid
             identity = guard_process.capture(process, process_source)
