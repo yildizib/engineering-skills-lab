@@ -284,6 +284,17 @@ class Resources(unittest.TestCase):
             self.run_job("pass")
         self.assertEqual(path.read_bytes(), before)
 
+    def test_unobserved_child_outcome_remains_unknown_and_blocks(self):
+        with patch.object(guard, "project_id", return_value="fixture"), \
+             patch.object(guard.subprocess, "run", side_effect=OSError("fixture interruption")):
+            with self.assertRaises(OSError):
+                self.run_job("pass")
+        record = json.loads(next(guard.STATE.glob("run-*.json")).read_text())
+        self.assertEqual(record["status"], "UNKNOWN")
+        self.assertNotIn("child_exit_code", record)
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.run_job("pass")
+
     def test_invalid_cleanup_id_and_unverified_git_sizes_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "Invalid run ID"):
             guard.cleanup("../unsafe", True)
