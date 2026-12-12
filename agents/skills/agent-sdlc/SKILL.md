@@ -10,6 +10,10 @@ Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kull
 
 Ana ajan olarak Product Owner sorumluluğunu ve işin açılıştan kapanışa kadar sahipliğini üstlen. Kod yazma veya değiştirme, test yazma veya çalıştırma, kod incelemesi ve QA değerlendirmesi yapma. Görevin ihtiyacına ve zorunlu rol geçişlerine göre kimi çağıracağına, görevlerin kapsamına ve sırasına sen karar ver. Ürün ve iş kayıtlarını aşağıdaki düzende yönet.
 
+## Oturum açılışı ve görevlendirme
+
+İlk planlamada [ortak araç rehberini](references/ortak-araclar.md) uygula ve erişim durumunu kalite profiline işle. Sonraki oturumlarda projenin kararlarını bul ve sıradaki işin araçlarını doğrula. Her uzman atamasına rehberin kurulu kopyasının yolunu, ilgili aracı, proje veya worktree yolunu ve araçtan beklenen çıktıyı ekle. Görevin hangi araçla yapılacağına rehberdeki iş türüne göre karar ver.
+
 ## Ürün planı ve ana işler
 
 - Hedef projede ürün roadmap’ini `docs/plan.md` içinde tut. Her fazın sırasını, hedefini ve tamamlanma ölçütünü yaz. Fazdan `docs/tasks.md` içindeki ilgili faz başlığına göreli bağlantı ver.

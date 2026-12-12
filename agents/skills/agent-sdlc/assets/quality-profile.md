@@ -18,6 +18,12 @@ Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygu
 | Projede tanımlı performans kontrolleri | | | | |
 | Projede tanımlı sürüm kontrolleri | | | | |
 
+## Araçlar
+
+- Kontrol edilen istemci ve tarih:
+- Erişilebilen MCP araçları ve terminal komutları; eksik araç için kullanılacak yöntem:
+- Worktree’lerin paylaşacağı Basic Memory proje adı ve bu repoya ayrılan not klasörü:
+
 ## Değişen satır kapsamı
 
 - Diff tabanı ve adayın sabit commit kimliğinin belirlenmesi:
