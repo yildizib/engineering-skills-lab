@@ -36,14 +36,14 @@ def private_dir(path):
     return path
 
 
-def check_unresolved_runs():
+def check_unresolved_runs(verify_legacy_release=None, lock_fd=None):
     """Do not infer process death from a released lock or missing PID."""
     for path in list(STATE.glob("run-*.json")) + list(STATE.glob("v2-run-*.json")):
         data, _ = _read_owned_record(path)
         record = json.loads(data)
         if (not isinstance(record, dict) or
                 (record.get("status") not in ("PASS", "FAIL")
-                 and not _verified_legacy_release(path, data, record))):
+                 and not _trusted_legacy_release(path, data, record, verify_legacy_release, lock_fd))):
             raise ValueError("An unfinished or unverifiable run requires reconciliation")
     for path in STATE.glob("transition-*.json"):
         require_closed_transition(path)
@@ -79,6 +79,38 @@ def _verified_legacy_release(path, original, record):
                 and re.fullmatch("[a-f0-9]{64}", evidence["evidence"]) is not None)
     except (OSError, ValueError, TypeError):
         return False
+
+
+def _trusted_legacy_release(path, original, record, verify, lock_fd):
+    """A protected sidecar is a reference, never authority by itself."""
+    if not callable(verify) or type(lock_fd) is not int or not _verified_legacy_release(path, original, record):
+        return False
+    sidecar = STATE / ("legacy-output-" + path.name[4:])
+    data, sidecar_identity = _read_owned_record(sidecar)
+    evidence = json.loads(data)
+    home, state, lock = HOME.lstat(), STATE.lstat(), os.fstat(lock_fd)
+    named_lock = (STATE / "heavy.lock").lstat()
+    if ((named_lock.st_dev, named_lock.st_ino) != (lock.st_dev, lock.st_ino)
+            or not stat.S_ISREG(named_lock.st_mode)):
+        return False
+    current, record_identity = _read_owned_record(path)
+    if current != original or not _verified_legacy_release(path, original, record):
+        return False
+    binding = MappingProxyType({"root": str(HOME),
+                                "root_identity": (home.st_dev, home.st_ino),
+                                "state_identity": (state.st_dev, state.st_ino),
+                                "lock_identity": (lock.st_dev, lock.st_ino)})
+    if verify(MappingProxyType(dict(record)), hashlib.sha256(original).hexdigest(),
+              evidence["evidence"], binding) is not True:
+        return False
+    current, current_identity = _read_owned_record(path)
+    current_sidecar, current_sidecar_identity = _read_owned_record(sidecar)
+    named_home, named_state, named_lock = HOME.lstat(), STATE.lstat(), (STATE / "heavy.lock").lstat()
+    return (current == original and current_identity == record_identity
+            and current_sidecar == data and current_sidecar_identity == sidecar_identity
+            and (named_home.st_dev, named_home.st_ino) == binding["root_identity"]
+            and (named_state.st_dev, named_state.st_ino) == binding["state_identity"]
+            and (named_lock.st_dev, named_lock.st_ino) == binding["lock_identity"])
 
 
 def reconcile_legacy_output(run_id, verify=None):
@@ -163,7 +195,8 @@ def legacy_output_status(run_id):
     if not isinstance(record, dict) or record.get("run") != run_id:
         raise ValueError("Unverifiable run record")
     if _verified_legacy_release(path, data, record):
-        return {"run": run_id, "status": "RECONCILED"}
+        return {"run": run_id, "status": "EVIDENCE_RECORDED",
+                "retry": "A trusted host must revalidate evidence and quiescence at admission."}
     if (record.get("status") != "UNKNOWN" or
             not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))):
         return {"run": run_id, "status": "BLOCKED",
@@ -211,7 +244,7 @@ def require_verified_transition():
 
 
 @contextmanager
-def reservation():
+def reservation(verify_legacy_release=None):
     private_dir(HOME)
     private_dir(STATE)
     fd = os.open(STATE / "heavy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -224,7 +257,7 @@ def reservation():
             record = json.loads(path.read_text())
             if not isinstance(record, dict) or record.get("status") != "CLOSED":
                 raise ValueError("An unresolved capacity reservation requires reconciliation")
-        check_unresolved_runs()
+        check_unresolved_runs(verify_legacy_release=verify_legacy_release, lock_fd=fd)
         yield fd
     finally:
         os.close(fd)
@@ -387,7 +420,7 @@ def output_identity(args):
     return sha256(artifact) if artifact.exists() else None
 
 
-def execute(args, verify_quiescent=None):
+def execute(args, verify_quiescent=None, verify_legacy_release=None):
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
@@ -398,7 +431,7 @@ def execute(args, verify_quiescent=None):
     if args.fingerprint is not None and not re.fullmatch("[a-f0-9]{64}", args.fingerprint):
         raise ValueError("Input fingerprint must be SHA-256")
     task_id(args.task)
-    with reservation() as fd:
+    with reservation(verify_legacy_release=verify_legacy_release) as fd:
         project = project_id()
         if args.fingerprint:
             target = "docker:" + args.image if args.image else str(args.artifact.absolute())

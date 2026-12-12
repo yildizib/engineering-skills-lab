@@ -176,7 +176,8 @@ class Installation(unittest.TestCase):
             "scratch=False,volume=[],peak_gib=1,artifact=Path('app') if sys.argv[2]=='old' else None,"
             "image=None,fingerprint='a'*64 if sys.argv[2]=='old' else None,download=False)\n"
             "try:\n"
-            " result=g.execute(a) if sys.argv[2]=='old' else g.execute(a,verify_quiescent=lambda *x:'f'*64);"
+            " result=g.execute(a) if sys.argv[2]=='old' else g.execute(a,verify_quiescent=lambda *x:'f'*64,"
+            "verify_legacy_release=(lambda *x:True) if sys.argv[2]=='verified' else None);"
             "print(result[1])\n"
             "except ValueError as e: print(str(e))\n"
         )
@@ -209,7 +210,10 @@ class Installation(unittest.TestCase):
             result = subprocess.run(command, cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
             self.assertEqual(result.stdout.strip(), "RECONCILED")
         self.assertEqual(original_path.read_bytes(), original)
-        after = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "new"],
+        blocked = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "new"],
+                                 cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
+        self.assertIn("reconciliation", blocked.stdout)
+        after = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "verified"],
                                cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
         self.assertEqual(after.stdout.strip(), "0")
 

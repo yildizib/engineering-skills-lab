@@ -332,7 +332,10 @@ class Resources(unittest.TestCase):
         self.assertEqual(guard.reconcile_legacy_output(record["run"], lambda *args: "c" * 64),
                          "RECONCILED")
         self.assertEqual(path.read_bytes(), original)
-        self.assertEqual(self.run_job("pass")[1], 0)
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.run_job("pass")
+        with guard.reservation(verify_legacy_release=lambda *args: True):
+            pass
 
     def test_reconcile_preserves_original_and_requires_independent_proof(self):
         guard.private_dir(guard.HOME)
@@ -351,12 +354,23 @@ class Resources(unittest.TestCase):
         self.assertEqual(guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64),
                          "RECONCILED")
         self.assertEqual(path.read_bytes(), before)
-        self.assertEqual(guard.legacy_output_status(identifier)["status"], "RECONCILED")
-        with guard.reservation():
-            pass
-        path.write_text(json.dumps({**json.loads(before), "task": "changed"}))
+        self.assertEqual(guard.legacy_output_status(identifier)["status"], "EVIDENCE_RECORDED")
         with self.assertRaisesRegex(ValueError, "reconciliation"):
             with guard.reservation():
+                pass
+        with guard.reservation(verify_legacy_release=lambda *args: True):
+            pass
+        def replace_lock(*args):
+            lock = guard.STATE / "heavy.lock"
+            lock.rename(guard.STATE / "old-heavy.lock")
+            lock.touch(mode=0o600)
+            return True
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            with guard.reservation(verify_legacy_release=replace_lock):
+                self.fail("Replaced lock must invalidate admission")
+        path.write_text(json.dumps({**json.loads(before), "task": "changed"}))
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            with guard.reservation(verify_legacy_release=lambda *args: True):
                 self.fail("Changed original record must invalidate evidence")
 
     def test_boolean_claim_does_not_prove_no_handoff(self):
