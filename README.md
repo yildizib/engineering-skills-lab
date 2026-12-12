@@ -35,6 +35,10 @@ Kurulum ve güncelleme, hedef projenin mevcut `.gitignore` kurallarını koruyar
 
 Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, bağımsız davranış testlerinin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. QA kalite kanıtlarının yeterliliğini, regresyon risklerini ve sürüm hazırlığını değerlendirir; her alt görev için değil, feature/fix ve planlanmış sürüm düzeyinde çalışır. Ana ajan bu işleri devralmaz. Tester’ın kanıtlarını, Reviewer’ın mimari görüş içeren raporunu ve QA’nın değerlendirmesini kullanarak son kabul kararını verir. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Uzman roller programlama dili ve teknoloji yığınından bağımsızdır.
 
+### Ortak mühendislik hafızası
+
+[Hafıza rehberi](agents/skills/agent-sdlc/references/hafiza.md), Basic Memory main içinde General, Projects, Learning ve Research alanlarını tanımlar. Proje kararları ve model onayları kendi proje kapsamına bağlıdır. Uzmanlar ilgili genel bilgi ve geçmiş öğrenimleri seçerek kullanır.
+
 ## Rol modelleri
 
 PO, ilk atamadan önce mevcut istemcide araçları aktive eder, proje ve worktree veri dizinlerinin Git dışında kaldığını doğrular. [Proje model seçimi](agents/skills/agent-sdlc/references/model-secimi.md) ile her rol için yeterli en ekonomik modeli ve reasoning seviyesini kullanıcıya sunar. Onaylı karar proje kalite profili ve Basic Memory'de saklanır. Sonraki işlerde aynı proje ve istemci için uygun onaylı profil yeniden sorulmadan kullanılır. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.

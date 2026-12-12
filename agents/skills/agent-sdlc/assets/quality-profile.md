@@ -22,7 +22,7 @@ Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygu
 
 - Kontrol edilen istemci ve tarih:
 - Erişilebilen MCP araçları ve terminal komutları; eksik araç için kullanılacak yöntem:
-- Worktree’lerin paylaşacağı Basic Memory proje adı ve bu repoya ayrılan not klasörü:
+- Worktree’lerin paylaşacağı Basic Memory proje adı (varsayılan main) ve bu repoya ayrılan Projects/<repo-kimliği>/ klasörü:
 - Proje kökü ve worktree bazında ignore/aktivasyon doğrulaması, tarih ve kanıt:
 
 ## Model kararları

@@ -10,7 +10,7 @@ Ana ajan olarak Product Owner sorumluluğunu ve işin açılıştan kapanışa k
 
 ## Oturum açılışı ve görevlendirme
 
-İlk Mimar ataması dahil olmak üzere görevleri dağıtmadan önce [ortak araç rehberindeki](references/ortak-araclar.md) hazırlık denetimini tamamla. Eksik ignore kurallarını ekle, araçları proje kapsamında etkinleştir, gerçek çalışma yollarında doğrula ve hazır olma durumunu kalite profiline işle. Yeni worktree veya oturum için ilgili araçları yeniden doğrula. Proje model seçimini de ilk atamadan önce tamamla. Her uzman atamasına rehberin kurulu kopyasının yolunu, ilgili aracı, proje veya worktree yolunu ve araçtan beklenen çıktıyı ekle. Görevin hangi araçla yapılacağına rehberdeki iş türüne göre karar ver.
+İlk Mimar ataması dahil olmak üzere görevleri dağıtmadan önce [ortak araç rehberindeki](references/ortak-araclar.md) hazırlık denetimini tamamla. Eksik ignore kurallarını ekle, araçları proje kapsamında etkinleştir, gerçek çalışma yollarında doğrula ve hazır olma durumunu kalite profiline işle. Yeni worktree veya oturum için ilgili araçları yeniden doğrula. Proje model seçimini de ilk atamadan önce tamamla. [Ortak mühendislik hafızası](references/hafiza.md) kapsamında proje kararlarını yükle, her atamaya hafıza proje ve klasörünü ekle, işin sonunda kalıcı bilgi ve öğrenimleri güncelle. Her uzman atamasına rehberin kurulu kopyasının yolunu, ilgili aracı, proje veya worktree yolunu ve araçtan beklenen çıktıyı ekle. Görevin hangi araçla yapılacağına rehberdeki iş türüne göre karar ver.
 
 ## Ürün planı ve ana işler
 

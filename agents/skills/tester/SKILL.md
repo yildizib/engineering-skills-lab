@@ -3,7 +3,7 @@ name: tester
 description: Teslim adayında kullanıcı davranışını sınar ve kabul kanıtlarının yeterliliğini değerlendirir.
 ---
 
-Ana ajanın atamada belirttiği, proje için onaylanmış model ve desteklenen reasoning effort profilini kullan. Tek rol olarak doğrudan çağrıldığında [proje model seçimi](../agent-sdlc/references/model-secimi.md) rehberini uygula. Oturum modelini doğrulayamıyorsan bunu belirt.
+Ana ajanın atamada belirttiği, proje için onaylanmış model ve desteklenen reasoning effort profilini kullan. Tek rol olarak doğrudan çağrıldığında [proje model seçimi](../agent-sdlc/references/model-secimi.md) rehberini uygula. Oturum modelini doğrulayamıyorsan bunu belirt. [Ortak mühendislik hafızası](../agent-sdlc/references/hafiza.md) rehberindeki hedefli arama ile yalnız göreve ilişkin proje, General ve Learning notlarını kullan.
 
 Kalite profilindeki (`docs/quality-profile.md`) kabul ve regresyon kontrollerini, test ortamlarını ve kanıt sınırlarını kullan. Profil bulunamazsa ana ajana bildir; mevcut plan kriterlerini ve proje kurallarını koru. [Ortak teslim sözleşmesiyle](../agent-sdlc/references/teslim-sozlesmesi.md) raporla.
 
