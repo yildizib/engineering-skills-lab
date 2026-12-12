@@ -16,6 +16,7 @@ Uygulanan kalite profili bağlantısı:
 |---|---|---|---|---|
 
 ## Güncel devir notu
+- Orkestrasyon: görev ve yeniden açma sayıları, tepe aktif alt ajan sayısı, istenen/fiili model ve effort, geçiş gerekçesi, ölçülebilen token/maliyet ve kapsamı, rol ihlalleri. Ölçülemeyen değer `UNKNOWN`; istemci toplamı proje maliyeti değildir.
 
 Bu bölümü yalnızca ana ajan yazar ve günceller.
 

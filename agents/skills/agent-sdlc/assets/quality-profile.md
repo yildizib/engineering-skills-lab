@@ -26,6 +26,9 @@ Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygu
 - Proje kökü ve worktree bazında ignore/aktivasyon doğrulaması, tarih ve kanıt:
 
 ## Model kararları
+- İlk planlama PO ve yürütme PO dahil rol bazında onaylı model/effort, alternatif ve geçiş koşulları:
+- İstenen ve fiilen doğrulanan profil; doğrulanamayan değer için UNKNOWN:
+- Ölçülebilen token ve maliyet kapsamı, bilinmeyenler ve proje dışı istemci toplamları:
 
 - İstemci, proje kapsamı, son kullanıcı onayı ve tarih:
 

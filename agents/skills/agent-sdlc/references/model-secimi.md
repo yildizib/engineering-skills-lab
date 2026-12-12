@@ -11,7 +11,21 @@ PO, ilk uzman atamasından önce istemcinin sunabildiği model, reasoning seviye
 | Tester | Kabul kriterleri, test ortamı ve davranış kapsamı |
 | QA | Bağımsız kanıt değerlendirmesi ve teslim riski |
 
-İlk kullanımda altı rol için istemci, model, desteklenen reasoning effort, yeterlilik gerekçesi ve gerekiyorsa daha karmaşık işler için alternatif profil göster. Kullanıcıdan proje düzeyinde onay al. Onay gelmeden uzman atama. Ana oturumun modeli hâlihazırda seçilmişse kontrol et ve değişiklik gerekiyorsa istemcinin desteklediği yöntemle yeni oturum açılmasını iste. Doğrudan tek rol çağrısında yalnız gereken rol için aynı prosedürü uygula.
+İlk kullanımda gerçek istemci kataloğundan doğrulanmış seçeneklerle aşağıdaki düzenlenebilir tabloyu doldur. İlk planlama PO'su ve plan sonrası yürütme PO'su ayrı satırlardır; ikisi aynı model olabilir. Bilinmeyen katalog veya fiyatı `UNKNOWN` yaz, gerçek olmayan model veya effort önerme.
+
+| Aşama / rol | Önerilen model / effort | Alternatif model / effort | Yeterlilik ve geçiş koşulu | Bilinen maliyet veya UNKNOWN |
+|---|---|---|---|---|
+| İlk planlama PO | … | … | … | … |
+| Yürütme PO | … | … | … | … |
+| Mimar | … | … | … | … |
+| Developer | … | … | … | … |
+| Reviewer | … | … | … | … |
+| Tester | … | … | … | … |
+| QA | … | … | … | … |
+
+İlk uzman atamasından önce “Bu dağılımı proje için onaylıyor musun, hangi satırları değiştirmek istersin?” diye sor. Kullanıcı satırları veya tablonun tamamını değiştirebilir; değişikliklerin istemcide desteklendiğini doğrula ve belirsiz kalan kısmı netleştir. Yalnız açık nihai seçimi onay olarak kaydet; yanıtsız taslakta kalıcı onay kaydı veya uzman ataması yoktur. Git yetkilerini ayrıca sor. Ana oturumun modeli hâlihazırda seçilmişse kontrol et ve değişiklik gerekiyorsa istemcinin desteklediği yöntemle yeni oturum açılmasını iste. Doğrudan tek rol çağrısında yalnız gereken rol için aynı prosedürü uygula.
+
+Yeterli seçenekleri ilk teslim, düzeltme, tekrar inceleme/test ve koordinasyonun toplam maliyetiyle karşılaştır; ölçülmeyen fiyatı veya kullanımı `UNKNOWN` olarak göster. Onaylı alternatifin kayıtlı koşulu sağlanırsa gerekçeyle kullan; profil dışındaki maliyet artışı için yeniden açık onay al. Bağımsız rolleri ekonomik gerekçeyle birleştirme.
 
 Onaylanan tabloyu `docs/quality-profile.md` içindeki **Model kararları** bölümünde repo kimliği, istemci adı, tarih ve kullanıcı onayıyla sakla. Aynı kapsam bilgilerini hafıza notunun içinde de açıkça yaz. Aynı kararı Basic Memory'de ilgili projenin `Projects/<repo-kimliği>/` klasöründe, [hafıza kapsamı](hafiza.md) kurallarına uyarak `model-secimi` başlıklı tek notta sakla; profilin repo içi yolunu ekle. Tek rol kararı mevcut tablonun diğer satırlarını değiştirmez. Basic Memory erişilemezse kalite profili kalıcı kayıt olarak yeterlidir ve hafıza tekrar erişilebilir olduğunda onaylı kararı eşle.
 

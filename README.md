@@ -64,7 +64,7 @@ Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırl
 
 ## Rol modelleri
 
-PO, ilk atamadan önce mevcut istemcide araçları aktive eder, proje ve worktree veri dizinlerinin Git dışında kaldığını doğrular. [Proje model seçimi](agents/skills/agent-sdlc/references/model-secimi.md) ile her rol için yeterli en ekonomik modeli ve reasoning seviyesini kullanıcıya sunar. Onaylı karar proje kalite profili ve Basic Memory'de saklanır. Sonraki işlerde aynı proje ve istemci için uygun onaylı profil yeniden sorulmadan kullanılır. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
+PO önce [proje model seçimi](agents/skills/agent-sdlc/references/model-secimi.md) ile kullanıcıya düzenlenebilir model ve reasoning tablosunu sunar; açık nihai onay olmadan uzman atamaz. Ardından araç aktivasyonu ve proje/worktree yerel veri doğrulamasını yetkili Developer'a verir. Onaylı karar proje kalite profili ve Basic Memory'de saklanır. Sonraki işlerde aynı proje ve istemci için uygun onaylı profil yeniden sorulmadan kullanılır. Rol dosyası tek başına çalışan oturumun modelini değiştirmez. Ürün soruları, rol sınırları ve ayrı Git izinleri için [yönetişim rehberini](agents/skills/agent-sdlc/references/yonetisim-ve-git.md) uygula.
 
 ## Fazlar ve iş kayıtları
 

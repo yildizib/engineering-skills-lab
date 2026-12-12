@@ -42,3 +42,5 @@ summary: "Kaynak teslimi birleştirilebilir; entegrasyon doğrulaması bekliyor.
 | QA | Feature/fix veya sürüm kapsamı, aday kimliği, ilgili rapor/CI bağlantıları, kanıt boşluğu ve kalan riskler; checks içinde `name: qa-quality` satırında sonuç PASS/FAIL/UNKNOWN. |
 
 PO, raporları görev ve teslim kayıtlarında izlenebilir bağlantılarıyla tutar; uzmanların işini kendisi yapmaz.
+
+Orkestrasyon raporunda görev ve yeniden açma sayısı, tepe aktif alt ajan sayısı, istenen ve fiilen doğrulanan model/effort, model geçişi ve gerekçesi, ölçülebilen token ve maliyetin kapsamı ile rol ihlallerini göster. Ölçülemeyen kullanım, maliyet veya profil `UNKNOWN`'dur; sıfır varsayma ve istemci toplamını proje maliyeti sayma.

@@ -1,8 +1,8 @@
 # Ortak araçlarla çalışma
 
-## PO için başlangıç
+## Uzman tarafından başlangıç hazırlığı
 
-İlk Mimar dahil her uzman atamasından önce, proje kökü ve atanacak worktree için aşağıdaki hazırlığı doğrula. İlk çalışmada altı aracı denetle; sonraki çalışmada mevcut kanıtı kullan ve değişen yol, oturum veya yapılandırmayı yeniden doğrula.
+PO, ilk Mimar ve diğer teknik görevlerden önce bu hazırlığı yetkili Developer'a atar; model onayı ön koşuldur. Hazırlık ataması dışında teknik iş, gerekli hazırlık kanıtını bekler. Developer proje kökü ve atanacak worktree için aşağıdakileri uygular. İlk çalışmada altı aracı denetler; sonraki çalışmada mevcut kanıtı kullanır ve değişen yol, oturum veya yapılandırmayı yeniden doğrular. Sonucu PO'ya iletir; PO teknik komut çalıştırmaz.
 
 1. Önce yerel veri ve önbellek yollarını belirle. Aşağıdaki Git kontrolünü yap; eksik ignore kuralını ekle ve gerçek yollar için `git check-ignore --no-index` ile doğrula. Yeni worktree'lerde de aynı denetimi yap. Yerel araç verileri takipteyse kurala rağmen paylaşılabileceğini dikkate al.
 2. Serena'yı hedef worktree ile etkinleştir ve doğru yolu doğrula. Context Mode'un aynı çalışma dizininden gerçek bir araç çağrısını tamamladığını kontrol et. RTK ile zararsız bir desteklenen komut çalıştır ve ölçümün kaydedildiğini kontrol et. Beads'in ana proje veritabanını doğrula; yoksa aşağıdaki yöntemle başlat. Basic Memory için proje klasörünü belirle ve kapsamlı arama ile erişimi doğrula. ccusage için yerel istemci raporunu çevrimdışı çalıştır; bu kontrol için raporun tamamını bağlama alma.
@@ -25,7 +25,7 @@ Kurucu proje kökündeki `.gitignore` dosyasına proje içinde kullanılan `/.rk
 
 ## PO için görev durumu ve proje hafızası
 
-**Beads.** Tüm worktree'ler için eşlemeyi PO, projenin ana çalışma kopyasında yürütür. Önce `bd where --json` ile kullanılan veritabanının projeye ait olduğunu doğrula. Depo henüz başlatılmamışsa bir kez `bd init --skip-hooks --skip-agents --non-interactive` çalıştır. Erişim hatasında veya başka depoya yönlendirmede önce yolu doğrula; mevcut veritabanını yeniden başlatma. MCP üzerinden işlem yaparken de hedef proje yolunu belirt.
+**Beads.** PO görev eşlemesini yönetir; teknik veritabanı hazırlığı ve komutlarını yetkili uzmana verir. Tüm worktree'ler için ana çalışma kopyasını kullan. Önce `bd where --json` ile kullanılan veritabanının projeye ait olduğunu doğrula. Depo henüz başlatılmamışsa bir kez `bd init --skip-hooks --skip-agents --non-interactive` çalıştır. Erişim hatasında veya başka depoya yönlendirmede önce yolu doğrula; mevcut veritabanını yeniden başlatma. MCP üzerinden işlem yaparken de hedef proje yolunu belirt.
 
 1. Görev ve bağımlılıkları önce ilgili `tasks.md` dosyasında güncelle. Her Lab görevinin dış referansı iş ve görev kimliğini birlikte içerir, örneğin `lab:F-012/T3`. Aynı kimliği bütün worktree'lerde kullan.
 2. `bd list --all --external-ref 'lab:F-012/T3' --json` ile kapalı kayıtlar dahil tam eşleşmeyi ara. Tek kayıt varsa onu güncelle. Başarılı sorgu boş dönerse `bd create` ile aynı `--external-ref` değerini kullanarak oluştur. Birden fazla eşleşmede kimlikleri bildir ve o görevin eşlemesini beklet. Başlığı eşleşen bağımsız bir kaydı sahiplenme. Yazma kesilirse tekrar oluşturmadan önce sorguyu yenile.

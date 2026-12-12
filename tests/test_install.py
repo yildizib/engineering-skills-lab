@@ -15,6 +15,7 @@ NEW_RESOURCES = (
     "agent-sdlc/assets/quality-profile.md",
     "agent-sdlc/references/ortak-araclar.md",
     "agent-sdlc/references/model-secimi.md",
+    "agent-sdlc/references/yonetisim-ve-git.md",
     "agent-sdlc/references/hafiza.md",
     "agent-sdlc/references/teslim-sozlesmesi.md",
 )
