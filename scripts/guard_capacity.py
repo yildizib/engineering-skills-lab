@@ -16,6 +16,7 @@ import uuid
 
 from scripts import resource_guard as v1
 from scripts import guard_process
+from scripts import guard_runtime
 
 
 LIMITS = {"light": 3, "emulator": 1}
@@ -69,6 +70,30 @@ def targets_for(requirements):
     return targets
 
 
+def _pin_targets(targets):
+    pinned = []
+    try:
+        for device, (path, _) in targets.items():
+            before = path.lstat()
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                info = os.fstat(fd)
+            except BaseException:
+                os.close(fd)
+                raise
+            target = (path, fd, info.st_dev, info.st_ino)
+            pinned.append(target)
+            if ((before.st_dev, before.st_ino) != (info.st_dev, info.st_ino)
+                    or str(info.st_dev) != device):
+                raise ValueError("Capacity target changed")
+            guard_runtime._check_target(target)
+        return tuple(pinned)
+    except BaseException:
+        for _, fd, _, _ in pinned:
+            os.close(fd)
+        raise
+
+
 def reserve(kind, requirements, verify):
     """Atomically admit a verified operation; occupied disks fail closed.
 
@@ -83,12 +108,14 @@ def reserve(kind, requirements, verify):
     v1.private_dir(v1.HOME)
     v1.private_dir(v1.STATE)
     fd = os.open(v1.STATE / "heavy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    pinned = ()
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Heavy operation is active") from None
         targets = targets_for(requirements)
+        pinned = _pin_targets(targets)
         with records_lock():
             v1.check_unresolved_runs()
             active = records()
@@ -97,18 +124,28 @@ def reserve(kind, requirements, verify):
             if any(set(targets) & set(record["devices"]) for record in active):
                 raise ValueError("Filesystem reservation is uncertain")
             floor, percent = v1.disk_limits()
-            for path, peak in targets.values():
-                usage = v1.shutil.disk_usage(path)
-                minimum = max(floor * v1.GIB, usage.total * percent / 100)
-                if usage.free - peak < minimum:
+            for target, (_, peak) in zip(pinned, targets.values()):
+                guard_runtime._check_target(target)
+                total, free = guard_runtime._disk_usage_fd(target[1])
+                guard_runtime._check_target(target)
+                if type(total) is not int or type(free) is not int or total <= 0 or not 0 <= free <= total:
+                    raise ValueError("Invalid disk observation")
+                minimum = max(floor * v1.GIB, total * percent / 100)
+                if free - peak < minimum:
                     raise ValueError("Insufficient disk reserve")
             identifier = uuid.uuid4().hex
             record = {"status": "ACTIVE", "kind": kind,
                       "devices": {dev: value[1] for dev, value in targets.items()},
                       "owner_pid": os.getpid(), "id": identifier}
+            for target in pinned:
+                guard_runtime._check_target(target)
             v1.save(v1.STATE / ("capacity-" + identifier + ".json"), record)
-        return Lease(identifier, fd, os.getpid(), tuple(path for path, _ in targets.values()))
+            for target in pinned:
+                guard_runtime._check_target(target)
+        return Lease(identifier, fd, os.getpid(), pinned)
     except BaseException:
+        for _, target_fd, _, _ in pinned:
+            os.close(target_fd)
         os.close(fd)
         raise
 
@@ -134,6 +171,9 @@ def finish(lease, verify_quiescent=None):
             v1.save(path, record)
             return record["status"]
     finally:
+        for _, target_fd, _, _ in lease.targets:
+            os.close(target_fd)
+        lease.targets = ()
         os.close(lease.fd)
         lease.fd = -1
 
@@ -145,9 +185,13 @@ def _monitor(lease, process, identity, source, interval=0.1):
     while True:
         try:
             floor, percent = v1.disk_limits()
-            for path in lease.targets:
-                usage = v1.shutil.disk_usage(path)
-                if usage.free < max(floor * v1.GIB, usage.total * percent / 100):
+            for target in lease.targets:
+                guard_runtime._check_target(target)
+                total, free = guard_runtime._disk_usage_fd(target[1])
+                guard_runtime._check_target(target)
+                if type(total) is not int or type(free) is not int or total <= 0 or not 0 <= free <= total:
+                    raise ValueError("Invalid disk observation")
+                if free < max(floor * v1.GIB, total * percent / 100):
                     return "disk_limit", guard_process.cancel_child(process, identity, source, 1)
         except (OSError, ValueError):
             return "disk_unknown", guard_process.cancel_child(process, identity, source, 1)
@@ -176,6 +220,8 @@ def run(kind, requirements, command, verify, verify_quiescent=None, interval=0.1
     process = None
     identity = None
     try:
+        for target in lease.targets:
+            guard_runtime._check_target(target)
         process = subprocess.Popen(command, pass_fds=(lease.fd,), start_new_session=True)
         identity = guard_process.capture(process, source)
         path = v1.STATE / ("capacity-" + lease.identifier + ".json")

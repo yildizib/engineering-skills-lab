@@ -1,4 +1,3 @@
-import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import guard_capacity as capacity
+from scripts import guard_runtime
 from scripts import resource_guard as v1
 
 
@@ -28,10 +28,10 @@ class CapacityTests(unittest.TestCase):
                      patch.object(v1, "require_verified_transition")):
             item.start()
             self.addCleanup(item.stop)
-        self.usage = patch.object(v1.shutil, "disk_usage")
+        self.usage = patch.object(guard_runtime, "_disk_usage_fd")
         self.disk = self.usage.start()
         self.addCleanup(self.usage.stop)
-        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
+        self.disk.return_value = (400 * v1.GIB, 100 * v1.GIB)
 
     def reserve(self, kind="light", requirements=()):
         return capacity.reserve(kind, requirements, lambda kind, requirements: True)
@@ -90,21 +90,41 @@ class CapacityTests(unittest.TestCase):
         try:
             with self.assertRaisesRegex(ValueError, "uncertain"):
                 self.reserve(requirements=((other, 1),))
-            with patch.object(capacity, "targets_for", return_value={"987654": [other, 1]}):
+            def synthetic_pin(targets):
+                fd = os.open(other, os.O_RDONLY | os.O_DIRECTORY)
+                info = os.fstat(fd)
+                return ((other, fd, info.st_dev, info.st_ino),)
+            with patch.object(capacity, "targets_for", return_value={"987654": [other, 1]}), \
+                 patch.object(capacity, "_pin_targets", side_effect=synthetic_pin):
                 second = self.reserve(requirements=((other, 1),))
             self.assertEqual(capacity.finish(second, lambda: True), "CLOSED")
         finally:
             capacity.finish(first, lambda: True)
 
     def test_disk_boundary_and_missing_verifier(self):
-        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=26 * v1.GIB)
+        self.disk.return_value = (400 * v1.GIB, 26 * v1.GIB)
         lease = self.reserve(requirements=((self.root, 6 * v1.GIB),))
         capacity.finish(lease, lambda: True)
-        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=26 * v1.GIB - 1)
+        self.disk.return_value = (400 * v1.GIB, 26 * v1.GIB - 1)
         with self.assertRaisesRegex(ValueError, "Insufficient"):
             self.reserve(requirements=((self.root, 6 * v1.GIB),))
         with self.assertRaisesRegex(ValueError, "Unverified"):
             capacity.reserve("light", (), None)
+
+    def test_capacity_target_swap_during_sample_is_rejected(self):
+        target = self.root / "target"
+        target.mkdir()
+        original = target.stat()
+        def swap(fd):
+            info = os.fstat(fd)
+            self.assertEqual((info.st_dev, info.st_ino), (original.st_dev, original.st_ino))
+            target.rename(self.root / "old-target")
+            target.mkdir()
+            return (400 * v1.GIB, 100 * v1.GIB)
+        self.disk.side_effect = swap
+        with self.assertRaisesRegex(ValueError, "target changed"):
+            self.reserve(requirements=((target, 1),))
+        self.assertFalse(list(v1.STATE.glob("capacity-*.json")))
 
     def test_unknown_lease_blocks_v1_after_shared_lock_released(self):
         lease = self.reserve()
@@ -117,8 +137,8 @@ class CapacityTests(unittest.TestCase):
 
     def test_monitor_stops_owned_child_and_retains_uncertainty(self):
         self.disk.side_effect = [
-            argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB),
-            argparse.Namespace(total=400 * v1.GIB, free=19 * v1.GIB),
+            (400 * v1.GIB, 100 * v1.GIB),
+            (400 * v1.GIB, 19 * v1.GIB),
         ]
         result = capacity.run("light", ((self.root, 1),),
                               [sys.executable, "-c", "import time; time.sleep(2)"],
