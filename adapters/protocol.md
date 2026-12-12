@@ -7,8 +7,12 @@ stdin and stdout. Each complete input line, including its newline, is limited
 to 4096 bytes. Each complete line produces one compact JSON response. The
 process stops after an oversized or unterminated frame; malformed complete
 frames receive a denial and processing may continue. EOF exits. An adapter
-must stop the original operation on timeout, missing/invalid output, process
-failure, unsupported version or any response it cannot safely interpret.
+must treat timeout, missing/invalid output, process failure, unsupported version
+or an uninterpretable response as `UNKNOWN`, not an authorization or a policy
+denial. In OBSERVE it records the failure and leaves the original operation
+and native permission untouched. In PROTECT it holds potentially protected
+work where the client supports that; otherwise it reports `DEGRADED`, not an
+observed denial. No mode may turn Lab `ALLOW` into native permission.
 
 The request is exactly the following fields, without extras or duplicate
 keys: `protocol_version` is the integer `1` (not a boolean); all others are
@@ -31,8 +35,17 @@ verified identity. Reasons include `native_denial`, `unverified_identity`,
 always `UNKNOWN` and the observed effect always `not_observed`. They are
 separate from the Lab decision, not client observations. No approval,
 reservation or work is created. Even a future `ALLOW` would mean only no Lab
-objection, never a native permission grant. For unsupported `REUSE` or
-`DEFER`, stop and communicate the reason, never fake success or poll.
+objection, never a native permission grant. In PROTECT, unsupported `REUSE` or
+`DEFER` must hold where possible and communicate the reason, never fake
+success or poll; OBSERVE only records them.
+
+The shared pure mapping and reusable fixtures are `adapters/decision-effect.mjs`
+and `adapters/decision-effect.test.mjs`. Only the trusted host integration may
+select effective mode or establish the identity of a fixed native read tool.
+Wire labels, user-supplied names and shell words are not verification. A
+verified read with `UNKNOWN` has no Lab objection but still follows native
+ask/allow/deny. The mapping is not activation of PROTECT or STRICT; real
+client hold capability, tool identity and integration remain unverified.
 
 Illustrative requests (each is one line):
 

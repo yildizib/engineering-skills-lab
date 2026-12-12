@@ -2,12 +2,14 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { createDecisionMapper } from "../decision-effect.mjs";
 
 const bridge = fileURLToPath(new URL("../../scripts/guard_bridge.py", import.meta.url));
 const MAX_BYTES = 4096;
 const TIMEOUT_MS = 1000;
 const decisions = new Set(["ALLOW", "DENY", "REUSE", "DEFER", "REQUIRE_APPROVAL", "UNKNOWN"]);
 const responseKeys = ["capability_status", "correlation_id", "decision", "observed_native_effect", "protocol_version", "reason"];
+const validId = (value) => typeof value === "string" && value.length > 0 && value.length <= 256;
 
 // The bridge has a flat response. Reject duplicate JSON keys before parsing.
 export function parseReply(bytes, id) {
@@ -58,6 +60,7 @@ export function evaluateBridge(request, timeout = TIMEOUT_MS) {
 export function createAdapter(evaluator = evaluateBridge, timeout = TIMEOUT_MS) {
   const records = [];
   const calls = new Map();
+  const mapDecision = createDecisionMapper();
   const record = (entry) => {
     records.push(entry);
     if (records.length > 256) records.shift();
@@ -80,15 +83,17 @@ export function createAdapter(evaluator = evaluateBridge, timeout = TIMEOUT_MS) 
             result.protocol_version !== 1 || result.capability_status !== "UNKNOWN" ||
             result.observed_native_effect !== "not_observed" || typeof result.reason !== "string" ||
             !/^[a-z_]{1,64}$/.test(result.reason)) throw new Error("invalid response");
-        record({ kind: "permission", id, native, decision: result.decision, reason: result.reason,
+        const mapping = mapDecision({ mode: "OBSERVE", nativeEffect: native, decision: result.decision });
+        record({ kind: "permission", id, native, decision: result.decision, reason: result.reason, mapping: mapping.status,
           capability: "UNKNOWN", effect: "not_observed" });
       } catch {
-        record({ kind: "permission", id, native, decision: "UNKNOWN", reason: "bridge_failure",
+        const mapping = mapDecision({ mode: "OBSERVE", nativeEffect: native, decision: "UNKNOWN" });
+        record({ kind: "permission", id, native, decision: "UNKNOWN", reason: "bridge_failure", mapping: mapping.status,
           capability: "UNKNOWN", effect: "not_observed" });
       }
     },
     before(event) {
-      if (typeof event?.sessionID !== "string" || typeof event?.id !== "string") {
+      if (!validId(event?.sessionID) || !validId(event?.id)) {
         record({ kind: "before", correlation: null, path: "unknown", effect: "not_observed" });
         return;
       }
@@ -104,7 +109,7 @@ export function createAdapter(evaluator = evaluateBridge, timeout = TIMEOUT_MS) 
         effect: "not_observed" });
     },
     after(event) {
-      const key = typeof event?.sessionID === "string" && typeof event?.id === "string"
+      const key = validId(event?.sessionID) && validId(event?.id)
         ? JSON.stringify([event.sessionID, event.id]) : null;
       const correlation = key === null ? null : calls.get(key) ?? null;
       if (key !== null) calls.delete(key);
