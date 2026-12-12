@@ -157,6 +157,8 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         if approval_needed and not contract.valid_approval(
                 current, approval, int(time.time()), verify_user_approval):
             return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
+        if approval_needed and int(time.time()) >= approval.expires_at:
+            return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
         # Charge the entire verified upper bound before launching. An interrupted
         # operation never gets a speculative refund.
         ledger["charged"] += current.requested_bytes

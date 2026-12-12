@@ -111,6 +111,17 @@ class RuntimeBoundary(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
 
+    def test_approval_expiring_during_verification_is_not_consumed(self):
+        request = replace(self.request, requested_bytes=1_000_000_001)
+        approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                     request.requested_bytes, 150, "fixture", "user", 1)
+        with patch.object(runtime.time, "time", side_effect=[100, 100, 150]):
+            result = self.execute(request, approval=approval,
+                                  verify_user_approval=lambda approval: True)
+        self.assertEqual(result["decision"], "REQUIRE_APPROVAL")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
+
     def test_disk_denial_does_not_charge_budget_or_launch(self):
         self.disk.return_value = argparse.Namespace(total=512 * v1.GIB, free=25 * v1.GIB)
         self.assertEqual(self.execute()["reason"], "disk_budget")
