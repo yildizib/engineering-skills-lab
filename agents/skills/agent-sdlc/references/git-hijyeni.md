@@ -1,0 +1,11 @@
+# Git ve çalışma alanı
+
+Commit öncesi `"$G" staged` ile Git index'ini denetle (`G` için [Guard rehberi](kaynak-yonetimi.md)). Bulgularda paylaşımı beklet, proje istisnalarını ve tüm staged yolları ayrıca kontrol et. Komut yalnız bilinen yerel veri örneklerini ve büyük blob'ları işaretler; gizli bilgi tarayıcısı değildir.
+
+Ana kopyayı temiz tut. Salt okuma ve QA için yeni worktree açma. Tek yazarda uygun mevcut alanı, paralel bağımsız yazarlarda ayrı Git worktree kullan. Yeni Lab worktree'lerini merkezi kökün `worktrees/<clone-id>/<task-id>/` alanında oluştur; isimleri güvenli kodla, clone kimliğini gerçek Git common dir üzerinden ayır. Aktif çalışmayı TMP'ye koyma. Reviewer ve Tester sabit adayı sırayla kullanabilir; girdiler doğrulanamıyorsa temiz aday gerekir.
+
+Kurulum, güncelleme, yeni worktree ve yeni araç kullanımında [yerel yolları](ortak-araclar.md) denetle. Yalnız gerekli yerel çıktıları oluştur. Ortak üretilen yolları `.gitignore` içine, kullanıcıya özel yolları gerektiğinde `git rev-parse --git-path info/exclude` ile bulunan yerel dosyaya ekle. Global tercihleri değiştirme. Gerçek dosyada `git check-ignore -v --no-index` ve `git ls-files` ile sonucu doğrula. Paylaşılan ajan kuralları, `!` istisnaları veya önceden takip edilen yerel verilerle çakışmada sessizce kapsamı değiştirme; çözülene kadar paylaşımı beklet.
+
+İlgili manifest ve dizine göre eksik kuralları dar kapsamla tamamla: Flutter/Dart `.dart_tool/`, `.pub-cache/`, `build/`; Android `.gradle/`, `.gradle-home/`, `.cxx/`, `local.properties`; Xcode `DerivedData/`, `xcuserdata/`; Node `node_modules/`, `.next/`, `.npm/`; Python `.venv/`, `__pycache__/`, `.pytest_cache/`; Java/Rust `target/`; .NET `bin/`, `obj/`; Terraform `.terraform/`, yerel state; coverage, geçici rapor ve cache. Graphify `graphify-out/` ve diğer istemci dizinlerini yalnız yerel üretimse kapsa. Monorepo, wrapper, lock, fixture, kaynak ve asset tercihlerini koru.
+
+Commit öncesi staged yolları ve blob boyutlarını kontrol et: 5 MB üzeri tür, 10 MB üzeri gereklilik, 50 MB üzeri açık onay veya uygun LFS politikası. SDK, cache, gizli veri, gereksiz binary ve build çıktısını paylaşma. Geçmişi yeniden yazma. `.dockerignore` için her Dockerfile'ın gerçek context'ini, özel ignore dosyasını ve COPY/ADD girdilerini denetle; Git kurallarını otomatik kopyalama.

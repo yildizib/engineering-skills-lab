@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+"""Local, cooperative resource guard for Engineering Skills Lab (POSIX)."""
+import argparse
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from contextlib import contextmanager
+
+API = 1
+GIB = 1024 ** 3
+HOME = Path(os.environ.get("ENGINEERING_SKILLS_LAB_HOME", Path.home() / ".engineering-skills-lab"))
+STATE = HOME / "state"
+TOOLS = ("flutter", "dart", "java", "gradle", "sdkmanager", "docker", "node", "npm",
+         "python3", "go", "cargo", "dotnet", "mise", "fvm", "pod", "xcodebuild")
+
+
+def private_dir(path):
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("Mutlak Lab yolu gerekli")
+    path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise ValueError(f"Güvenli olmayan Lab dizini: {path}")
+    return path
+
+
+@contextmanager
+def reservation():
+    private_dir(HOME)
+    private_dir(STATE)
+    fd = os.open(STATE / "heavy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Başka bir ağır işlem aktif; bitince ihtiyacı yeniden doğrula") from None
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def save(path, data):
+    with tempfile.NamedTemporaryFile(dir=STATE, delete=False, mode="w") as stream:
+        staged = Path(stream.name)
+        try:
+            json.dump(data, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def disk_limits():
+    config = HOME / "config/resources.json"
+    settings = json.loads(config.read_text()) if config.exists() else {}
+    if not isinstance(settings, dict) or set(settings) - {"min_free_gib", "min_free_percent"}:
+        raise ValueError("Geçersiz kaynak ayarları")
+    floor = settings.get("min_free_gib", 10)
+    percent = settings.get("min_free_percent", 5)
+    if not (type(floor) in (int, float) and math.isfinite(floor) and floor >= 10
+            and type(percent) in (int, float) and 0 <= percent <= 100):
+        raise ValueError("Geçersiz disk eşiği")
+    return floor, percent
+
+
+def volumes(extra):
+    for path in extra:
+        if not path.is_dir():
+            raise ValueError(f"Ek disk dizini yok: {path}")
+    seen = set()
+    for path in (Path.cwd(), HOME, Path(tempfile.gettempdir()), *extra):
+        while not path.exists():
+            if path == path.parent:
+                raise ValueError("Disk bulunamadı")
+            path = path.parent
+        device = path.stat().st_dev
+        if device not in seen:
+            seen.add(device)
+            yield path
+
+
+def preflight(peak, extra, download=False):
+    if not math.isfinite(peak) or peak < 0:
+        raise ValueError("Geçersiz tepe alanı")
+    floor, percent = disk_limits()
+    checks = []
+    for path in volumes(extra):
+        usage = shutil.disk_usage(path)
+        reserve = max(floor * GIB, usage.total * percent / 100)
+        free = usage.free / GIB
+        band = "critical" if free < 10 else "low" if free < 25 else "watch" if free < 50 else "normal"
+        checks.append(dict(volume=str(path), band=band, free_bytes=usage.free,
+                           allowed=usage.free - peak * GIB >= reserve and not (download and free < 25)))
+    return {"volumes": checks, "allowed": all(c["allowed"] for c in checks)}
+
+
+def scratch_parent(project, task):
+    root = Path(tempfile.gettempdir()).resolve()
+    for part in ("engineering-skills-lab", project, task):
+        root = private_dir(root / part)
+    return root
+
+
+def token(value):
+    return hashlib.sha256(value.encode()).hexdigest()[:24]
+
+
+def task_id(value):
+    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", value):
+        raise ValueError("Geçersiz görev kimliği")
+    return value
+
+
+def lifecycle(args):
+    """Advisory ownership only. Never remove an external resource from its record."""
+    resource = token(args.kind + ":" + args.identity)
+    path = STATE / f"resource-{resource}.json"
+    actor = project_id() + ":" + task_id(args.task)
+    with reservation():
+        if path.exists():
+            record = json.loads(path.read_text())
+            if record["id"] != resource or record["kind"] != args.kind:
+                raise ValueError("Kaynak kaydı uyuşmuyor")
+        elif args.event == "create":
+            record = dict(id=resource, kind=args.kind, owner=actor, consumers=[],
+                          created=time.time(), status="ACTIVE", scope=args.scope)
+        else:
+            raise ValueError("Kaynak kaydı bulunamadı")
+        owner = record["owner"]
+        users = set(record["consumers"])
+        if record["status"] == "CLEANED":
+            raise ValueError("Kapatılan kaynağı yeniden kullanma")
+        if args.event == "join":
+            if record["scope"] == "task" or actor == owner:
+                raise ValueError("Paylaşılabilir kaynak değil")
+            if record["scope"] == "project" and actor.split(":")[0] != owner.split(":")[0]:
+                raise ValueError("Farklı proje")
+            users.add(actor)
+        elif args.event == "leave":
+            users.discard(actor)
+        elif actor != owner:
+            raise ValueError("Kaynak bu görevin aktif kaynağı değil")
+        elif args.event == "transfer":
+            if not args.to or args.to not in users:
+                raise ValueError("Devralan tüketici önce join ile kabul etmeli")
+            record["owner"] = args.to
+            users.remove(args.to)
+        elif args.event == "cleaned":
+            if users:
+                raise ValueError("Aktif tüketiciler var")
+            record["status"] = "CLEANED"
+        elif args.event in ("retain", "pending"):
+            record["status"] = "RETAINED" if args.event == "retain" else "CLEANUP_PENDING"
+        record.update(consumers=sorted(users), updated=time.time())
+        save(path, record)
+        return record
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def project_id():
+    git = shutil.which("git")
+    if git:
+        result = subprocess.run([git, "rev-parse", "--git-common-dir"], capture_output=True, text=True)
+        if result.returncode == 0:
+            return token(str(Path(result.stdout.rstrip("\n")).resolve()))
+    return token(str(Path.cwd().resolve()))
+
+
+def image_id(image):
+    result = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", "--", image],
+                            capture_output=True, text=True, timeout=30)
+    if result.returncode and "no such image" in result.stderr.lower():
+        return None
+    result.check_returncode()
+    identity = result.stdout.strip()
+    if not re.fullmatch("sha256:[a-f0-9]{64}", identity):
+        raise ValueError("Docker image kimliği doğrulanamadı")
+    return identity
+
+
+def output_identity(args):
+    if args.image:
+        return image_id(args.image)
+    artifact = args.artifact.absolute()
+    if (not artifact.resolve().is_relative_to(Path.cwd()) or artifact.is_symlink()
+            or artifact.exists() and not artifact.is_file()):
+        raise ValueError("Artifact çalışma alanında normal dosya olmalı")
+    return sha256(artifact) if artifact.exists() else None
+
+
+def execute(args):
+    command = args.command
+    if command[:1] == ["--"]:
+        command = command[1:]
+    if not command or not args.peak_gib > 0:
+        raise ValueError("Komut ve pozitif tepe alanı gerekli")
+    if bool(args.artifact or args.image) != (args.fingerprint is not None):
+        raise ValueError("Artifact veya image ile girdi parmak izi birlikte gerekli")
+    if args.fingerprint is not None and not re.fullmatch("[a-f0-9]{64}", args.fingerprint):
+        raise ValueError("Girdi parmak izi SHA-256 olmalı")
+    task_id(args.task)
+    with reservation() as fd:
+        project = project_id()
+        if args.fingerprint:
+            target = "docker:" + args.image if args.image else str(args.artifact.absolute())
+            key = token(project + ":" + target)
+            cache = STATE / f"artifact-{key}.json"
+            before = output_identity(args)
+            if cache.exists() and before:
+                old = json.loads(cache.read_text())
+                if old == {"inputs": args.fingerprint, "sha256": before}:
+                    return {"reused": True, **old}, 0
+        checks = preflight(args.peak_gib, args.volume, args.download)
+        if not checks["allowed"]:
+            return checks, 2
+        run_id = uuid.uuid4().hex
+        path = STATE / f"run-{run_id}.json"
+        record = dict(run=run_id, project=project, task=args.task, started=time.time(),
+                      pid=os.getpid(), peak_gib=args.peak_gib, status="RUNNING")
+        env = os.environ.copy()
+        if args.scratch:
+            parent = scratch_parent(project, token(args.task))
+            scratch = parent / run_id
+            scratch.mkdir(mode=0o700)
+            info = scratch.stat()
+            record.update(scratch=str(scratch), device=info.st_dev, inode=info.st_ino)
+            env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch))
+        save(path, record)
+        try:
+            result = subprocess.run(command, env=env, pass_fds=(fd,))
+            if args.fingerprint and result.returncode == 0:
+                after = output_identity(args)
+                if not after:
+                    raise ValueError("Beklenen çıktı yok")
+                record["sha256"] = after
+                if after != before:
+                    save(cache, {"inputs": args.fingerprint, "sha256": after})
+                else:
+                    record["unverified"] = True
+                    raise ValueError("Çıktı değişmedi; yeni girdilerle ilişkiyi ayrıca doğrula")
+            record["status"] = "PASS" if result.returncode == 0 else "FAIL"
+            return record, result.returncode
+        finally:
+            if record["status"] == "RUNNING":
+                record["status"] = "UNKNOWN"
+            record["finished"] = time.time()
+            save(path, record)
+
+
+def cleanup(run_id, apply):
+    if not re.fullmatch("[a-f0-9]{32}", run_id):
+        raise ValueError("Geçersiz çalıştırma kimliği")
+    with reservation():
+        path = STATE / f"run-{run_id}.json"
+        record = json.loads(path.read_text())
+        project = project_id()
+        if (record.get("project") != project or record.get("run") != run_id
+                or record.get("status") not in ("PASS", "FAIL") or not record.get("scratch")):
+            raise ValueError("Sahiplik veya tamamlanma doğrulanamadı")
+        if record.get("cleaned"):
+            return {"status": "CLEANED"}
+        parent = scratch_parent(project, token(record["task"]))
+        scratch = parent / run_id
+        info = scratch.lstat()
+        if (str(scratch) != record["scratch"] or not stat.S_ISDIR(info.st_mode)
+                or (info.st_dev, info.st_ino) != (record["device"], record["inode"])):
+            raise ValueError("TMP kimliği değişmiş")
+        if any(scratch.iterdir()):
+            return {"status": "CLEANUP_PENDING", "reason": "Dizin boş değil"}
+        if apply:
+            scratch.rmdir()
+            record["cleaned"] = True
+            save(path, record)
+        return {"status": "CLEANED" if apply else "WOULD_REMOVE", "scratch": str(scratch)}
+
+
+def audit():
+    roots = {".gradle-home", ".gradle", ".pub-cache", ".dart_tool", "build", "node_modules",
+             ".venv", "flutter-sdk", "android-sdk", ".worktrees", "coverage", "target",
+             "graphify-out", ".terraform", ".next", ".cache", "DerivedData", ".cxx"}
+    sizes = {}
+    def measure(path):
+        out = subprocess.check_output(["du", "-sk", path.absolute()], text=True)
+        sizes[str(path)] = int(out.split()[0]) * 1024
+
+    def inaccessible(error):
+        raise error
+
+    for parent, dirs, _ in os.walk(".", onerror=inaccessible):
+        for name in dirs.copy():
+            path = Path(parent, name)
+            if name == ".git" or path.is_symlink() or path.is_mount():
+                dirs.remove(name)
+            elif name in roots:
+                measure(path)
+                dirs.remove(name)
+    result = {"local_bytes": sizes, "project": project_id()}
+    if Path(".git").is_dir() and not Path(".git").is_symlink():
+        measure(Path(".git"))
+        worktrees = subprocess.check_output(["git", "worktree", "list", "--porcelain"])
+        result["worktrees"] = sum(line.startswith(b"worktree ") for line in worktrees.splitlines())
+        files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+        result["tracked_candidates"] = sum(bool(set(os.fsdecode(f).split("/")[:-1]) & roots)
+                                           for f in files)
+    return result
+
+
+def staged():
+    """Check index blobs, including partially staged and force-added paths."""
+    changed = subprocess.check_output(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z", "--"])
+    names = set(changed.split(b"\0"))
+    entries = subprocess.check_output(["git", "ls-files", "--stage", "--full-name", "-z", "--", ":/"])
+    blobs = {}
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        header, name = entry.split(b"\t", 1)
+        mode, oid, stage = header.split()
+        if name in names and stage == b"0" and mode != b"160000":
+            blobs[name] = oid
+    if not blobs:
+        return []
+    sizes = subprocess.check_output(["git", "cat-file", "--batch-check=%(objectsize)"],
+                                    input=b"\n".join(blobs.values()) + b"\n").splitlines()
+    if len(sizes) != len(blobs):
+        raise ValueError("Git nesne boyutları doğrulanamadı")
+    findings = []
+    for name, raw in zip(blobs, sizes):
+        size = int(raw)
+        parts = os.fsdecode(name).split("/")
+        local = bool(set(parts[:-1]) & {".gradle-home", ".pub-cache", "node_modules", ".rtk",
+                                        ".dart_tool", ".engineering-skills-lab", ".beads", ".serena"})
+        if local or size > 5_000_000:
+            action = "local" if local else ("approval" if size > 50_000_000 else
+                                            "justify" if size > 10_000_000 else "review")
+            findings.append(dict(path=os.fsdecode(name), bytes=size, action=action))
+    return findings
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for name in ("inspect", "discover", "status", "audit", "report", "doctor", "staged"):
+        commands.add_parser(name)
+    resource = commands.add_parser("resource")
+    resource.add_argument("event", choices=("create", "join", "leave", "transfer", "retain",
+                                            "pending", "cleaned"))
+    resource.add_argument("--task", required=True)
+    resource.add_argument("--kind", required=True, choices=("worktree", "docker", "artifact", "service",
+                                                           "environment", "temporary"))
+    resource.add_argument("--identity", required=True)
+    resource.add_argument("--scope", choices=("shared", "project", "task"), default="task")
+    resource.add_argument("--to")
+    for name in ("preflight", "run"):
+        sub = commands.add_parser(name)
+        sub.add_argument("--peak-gib", type=float, required=True)
+        sub.add_argument("--volume", type=Path, action="append", default=[])
+        sub.add_argument("--download", action="store_true")
+    sub.add_argument("--task", required=True)
+    sub.add_argument("--scratch", action="store_true")
+    output = sub.add_mutually_exclusive_group()
+    output.add_argument("--artifact", type=Path)
+    output.add_argument("--image")
+    sub.add_argument("--fingerprint")
+    sub.add_argument("command", nargs=argparse.REMAINDER)
+    clean = commands.add_parser("cleanup")
+    clean.add_argument("--run", required=True)
+    mode = clean.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    if args.action == "resource":
+        return lifecycle(args), 0
+    if args.action == "run":
+        return execute(args)
+    if args.action == "cleanup":
+        result = cleanup(args.run, args.apply)
+        return result, int(result["status"] == "CLEANUP_PENDING")
+    if args.action == "audit":
+        return audit(), 0
+    if args.action == "staged":
+        findings = staged()
+        return findings, int(bool(findings))
+    if args.action == "discover":
+        return {name: shutil.which(name) for name in TOOLS}, 0
+    if args.action in ("report", "status"):
+        project = project_id()
+        records = [json.loads(p.read_text()) for p in STATE.glob("run-*.json")]
+        resources = [json.loads(p.read_text()) for p in STATE.glob("resource-*.json")]
+        if args.action == "status":
+            return {"runs": [r for r in records if r["status"] == "RUNNING"
+                             or r.get("scratch") and not r.get("cleaned")],
+                    "resources": [r for r in resources if r["status"] != "CLEANED"]}, 0
+        own = [r for r in records if r["project"] == project]
+        return {"project": project, "runs": len(own),
+                "resources": [r for r in resources if r["owner"].startswith(project + ":")],
+                "successful": sum(r["status"] == "PASS" for r in own)}, 0
+    if args.action == "doctor":
+        disk_limits()
+        return {"api": API, "home": str(HOME), "project": project_id()}, 0
+    result = preflight(getattr(args, "peak_gib", 0), getattr(args, "volume", []),
+                       getattr(args, "download", False))
+    return result, 0 if result["allowed"] else 2
+
+
+if __name__ == "__main__":
+    try:
+        output, code = main()
+        print(json.dumps(output, ensure_ascii=False))
+        sys.exit(code)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        sys.exit(f"Resource Guard: {error}")
