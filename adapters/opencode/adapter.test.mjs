@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import plugin, { createAdapter, evaluateBridge, observationSnapshot, parseReply } from "./index.mjs";
 
 const answer = (request, decision = "DENY") => ({
@@ -36,6 +40,24 @@ test("actual stdio bridge denies untrusted input", async () => {
   await adapter.permission({ effect: "allow" });
   assert.equal(adapter.records()[0].decision, "DENY");
   assert.equal(adapter.records()[0].reason, "unverified_identity");
+});
+
+test("malformed subprocess response on successful close is rejected", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lab-fake-python-"));
+  try {
+    fs.writeFileSync(path.join(directory, "python3"), "#!/bin/sh\nprintf 'invalid\\n'\n", { mode: 0o755 });
+    const script = `
+      import { evaluateBridge } from ${JSON.stringify(new URL("../bridge-transport.mjs", import.meta.url).href)};
+      try { await evaluateBridge({ correlation_id: "fixture" }); process.exitCode = 1; }
+      catch (error) { if (error.message !== "invalid response") process.exitCode = 2; }
+    `;
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      env: { ...process.env, PATH: `${directory}${path.delimiter}${process.env.PATH}` }, encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("strict response framing rejects duplicate, malformed, oversized, mismatched and extra", () => {
