@@ -98,7 +98,7 @@ class BridgeTests(unittest.TestCase):
                                            (effect,), False)
         binding = host_bridge.HostBinding(
             invocation, verify_binding=lambda frame, value: True,
-            verify_invocation=lambda value: True, verify_authority=lambda context: True)
+            verify_invocation=lambda value: True, verify_authority=lambda invocation, effect, context: True)
         result = host_bridge.evaluate(frame(data), host_resolver=lambda frame: binding)
         self.assertEqual((result["decision"], result["reason"]), ("ALLOW", "verified_invocation"))
         self.assertEqual((result["capability_status"], result["observed_native_effect"]),
@@ -162,6 +162,22 @@ class BridgeTests(unittest.TestCase):
             verify_binding=lambda *args: True, verify_invocation=lambda *args: True,
             verify_authority=lambda *args: True, verify_resource=lambda *args: True)
         self.assertEqual(host_bridge.evaluate(frame(data), host_resolver=lambda frame: binding)["decision"], "ALLOW")
+
+    def test_compound_git_authority_is_checked_per_exact_effect(self):
+        data = {**sample(), "path": "direct", "operation": "git_commit", "target": "same-target"}
+        commit = governance.Effect("git_commit", "same-target")
+        branch = governance.Effect("git_branch", "same-target")
+        invocation = governance.Invocation("project", "tree", "developer", "Developer", "candidate",
+                                           "inputs", "direct", "allow", (commit, branch), False)
+
+        def authority(*args):
+            return len(args) == 1 or (args[0] == invocation and args[1] == commit)
+
+        binding = host_bridge.HostBinding(
+            invocation, verify_binding=lambda *args: True, verify_invocation=lambda *args: True,
+            verify_authority=authority)
+        result = host_bridge.evaluate(frame(data), host_resolver=lambda frame: binding)
+        self.assertEqual((result["decision"], result["reason"]), ("DENY", "unverified_authority"))
 
 
 if __name__ == "__main__":
