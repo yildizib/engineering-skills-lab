@@ -125,6 +125,8 @@ def decide_invocation(invocation, evidence=(), resources=(), *, verify_invocatio
     reject incomplete classification, generic Git labels, spoofed product records,
     unseen nested agents, and revoked or mismatched authority. Evidence verifier
     authenticates provenance, role independence, chronology and currency.
+    The authority verifier receives (invocation, exact effect, normalized context)
+    separately for every effect; a normalized operation is not authority scope.
 
     Heavy work requires a previously reserved, currently valid resource lease.
     A launch requires an atomically reserved AgentSlots slot bound exclusively to
@@ -169,13 +171,16 @@ def decide_invocation(invocation, evidence=(), resources=(), *, verify_invocatio
             or len(resources) != len(resource_effects)
             or any(sum(gate.effect == effect for gate in resources) != 1 for effect in resource_effects)):
         return deny("unmatched_resources")
+    if not callable(verify_authority):
+        return deny("unverified_authority")
     for effect in invocation.effects:
         context = Context(invocation.project, invocation.tree, invocation.actor, invocation.role,
                           invocation.candidate, invocation.inputs, EFFECT_OPERATIONS[effect.kind],
                           effect.target)
         result = decide(
             context, evidence, verify_context=lambda *_: True,
-            verify_authority=verify_authority, verify_evidence=verify_evidence,
+            verify_authority=lambda value: verify_authority(invocation, effect, value),
+            verify_evidence=verify_evidence,
             risk_requires_architect=invocation.risk_requires_architect,
             ci_trigger=invocation.ci_trigger, expected_head=invocation.expected_head,
         )

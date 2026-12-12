@@ -188,7 +188,7 @@ class TypedInvocationTests(unittest.TestCase):
         trusted = self.invocation
         options = {
             "verify_invocation": lambda value: value == trusted,
-            "verify_authority": lambda context: self.authorized,
+            "verify_authority": lambda invocation, effect, context: self.authorized,
             "verify_evidence": lambda item, context: item in self.current,
             "verify_resource": lambda request, invocation, effect: True,
             "verify_user_approval": lambda approval: True,
@@ -232,6 +232,27 @@ class TypedInvocationTests(unittest.TestCase):
         self.assertEqual(self.call().reason, "candidate_head_mismatch")
         self.invocation = replace(self.invocation, expected_head="sha", candidate="changed")
         self.assertEqual(self.call().decision, Decision.DENY)
+
+    def test_authority_receives_exact_effect_for_compound_git_operations(self):
+        commit = Effect("git_commit", "same-target")
+        branch = Effect("git_branch", "same-target")
+        self.invocation = replace(self.invocation, effects=(commit, branch))
+        observed = []
+
+        def authority(*args):
+            if len(args) == 1:
+                return True  # Old normalized-only interface incorrectly approves both.
+            invocation, effect, context = args
+            observed.append((invocation, effect, context))
+            return effect == commit
+
+        self.assertEqual(self.call(verify_authority=authority).reason, "unverified_authority")
+        self.assertEqual([entry[1] for entry in observed], [commit, branch])
+        self.assertTrue(all(entry[0] == self.invocation and entry[2].operation == "git_write"
+                            for entry in observed))
+        self.invocation = replace(self.invocation, effects=(commit,))
+        self.assertEqual(self.call(verify_authority=authority).decision, Decision.ALLOW)
+        self.assertEqual(self.call(verify_authority=None).reason, "unverified_authority")
 
     def test_build_plus_download_requires_both_gates(self):
         build, download = Effect("build", "module"), Effect("download", "archive")
