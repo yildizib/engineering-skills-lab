@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createDecisionMapper } from "../decision-effect.mjs";
-import { evaluateBridge } from "../opencode/index.mjs";
+import { evaluateBridge } from "../bridge-transport.mjs";
 
 const MAX_INPUT = 65536;
 const TIMEOUT = 1000;

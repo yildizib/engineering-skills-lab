@@ -1,7 +1,7 @@
 // Uninstalled, OBSERVE-only Claude Code hook fixture.
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { evaluateBridge } from "../opencode/index.mjs";
+import { evaluateBridge } from "../bridge-transport.mjs";
 import { createDecisionMapper } from "../decision-effect.mjs";
 
 const MAX_BYTES = 4096;
