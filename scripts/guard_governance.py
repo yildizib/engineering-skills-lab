@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import sqlite3
 import uuid
 
+from scripts import guard_contract
 from scripts.guard_contract import Decision, Result
 
 
@@ -39,6 +40,53 @@ class Evidence:
     prerequisite: str = ""
 
 
+@dataclass(frozen=True)
+class Effect:
+    """One host-identified effect and its exact target."""
+    kind: str
+    target: str
+
+
+@dataclass(frozen=True)
+class Invocation:
+    """Facts for the whole invocation, authenticated independently by the host."""
+    project: str
+    tree: str
+    actor: str
+    role: str
+    candidate: str
+    inputs: str
+    route: str
+    native_permission: str
+    effects: tuple
+    heavy: bool
+    slot: str = ""
+    risk_requires_architect: bool = False
+    ci_trigger: object = None
+    expected_head: str = ""
+
+
+@dataclass(frozen=True)
+class ResourceGate:
+    effect: Effect
+    request: guard_contract.Request
+    approval: object = None
+    now: object = None
+
+
+EFFECT_OPERATIONS = {
+    "product_record": "product_record", "technical_write": "targeted_check",
+    "targeted_check": "targeted_check", "review": "review",
+    "architecture_review": "architecture_review", "build": "build",
+    "preliminary_test": "preliminary_test", "final_test": "final_test",
+    "qa": "qa", "accept": "accept", "git_commit": "git_write",
+    "git_branch": "git_write", "git_worktree": "git_write",
+    "git_push": "push", "git_pr": "pr", "git_merge": "merge",
+    "git_closure": "closure", "ci": "ci", "launch_agent": "launch_agent",
+    "download": "targeted_check", "install": "targeted_check",
+}
+
+
 ROLES = {
     "product_record": {"PO"},
     "targeted_check": {"Developer"},
@@ -55,6 +103,7 @@ ROLES = {
     "pr": {"Developer"},
     "merge": {"Developer"},
     "closure": {"Developer"},
+    "launch_agent": {"PO", "Developer", "Architect", "Reviewer", "Tester", "QA"},
 }
 
 EVIDENCE_ROLES = {
@@ -63,6 +112,143 @@ EVIDENCE_ROLES = {
     "ci": "Developer", "final_test": "Tester", "qa": "QA",
     "accept": "PO", "merge": "Developer",
 }
+
+
+def decide_invocation(invocation, evidence=(), resources=(), *, verify_invocation=None,
+                      verify_authority=None, verify_evidence=None, verify_resource=None,
+                      verify_user_approval=None, verify_heavy=None, verify_slot=None):
+    """Advise on all effects; perform no reservation, launch or other side effect.
+
+    The host must independently authenticate the *complete* actual invocation:
+    direct/MCP route, actor and task tree, exact effects and targets, inputs,
+    candidate, risk, CI trigger, expected head and heavy classification. It must
+    reject incomplete classification, generic Git labels, spoofed product records,
+    unseen nested agents, and revoked or mismatched authority. Evidence verifier
+    authenticates provenance, role independence, chronology and currency.
+
+    Heavy work requires a previously reserved, currently valid resource lease.
+    A launch requires an atomically reserved AgentSlots slot bound exclusively to
+    this invocation. Host callbacks must be read-only and authenticate both;
+    admission is not a lease
+    or authorization to launch. The host must atomically consume or revalidate
+    leases and approvals at the execution boundary, handle failure/cancellation,
+    and preserve native permission. No production trust source is supplied here.
+    """
+    deny = lambda reason: Result(Decision.DENY, reason)
+    if not isinstance(invocation, Invocation):
+        return deny("invalid_invocation")
+    if invocation.native_permission == "deny":
+        return deny("native_denial")
+    if (invocation.native_permission not in ("allow", "ask")
+            or invocation.route not in ("direct", "mcp")
+            or not all(isinstance(v, str) and v for v in (
+                invocation.project, invocation.tree, invocation.actor, invocation.role,
+                invocation.candidate, invocation.inputs))
+            or type(invocation.heavy) is not bool
+            or type(invocation.risk_requires_architect) is not bool
+            or not isinstance(invocation.slot, str)
+            or not isinstance(invocation.expected_head, str)
+            or (invocation.ci_trigger is not None and type(invocation.ci_trigger) is not bool)
+            or not isinstance(invocation.effects, tuple) or not invocation.effects
+            or any(not isinstance(e, Effect) or not isinstance(e.kind, str)
+                   or e.kind not in EFFECT_OPERATIONS
+                   or not isinstance(e.target, str) or not e.target for e in invocation.effects)
+            or len(set(invocation.effects)) != len(invocation.effects)
+            or sum(e.kind == "launch_agent" for e in invocation.effects) > 1
+            or not callable(verify_invocation) or verify_invocation(invocation) is not True):
+        return deny("unverified_invocation")
+    if invocation.heavy and (not callable(verify_heavy) or verify_heavy(invocation) is not True):
+        return deny("unverified_heavy_reservation")
+    if any(e.kind == "launch_agent" for e in invocation.effects):
+        if (not isinstance(invocation.slot, str) or not invocation.slot
+                or not callable(verify_slot) or verify_slot(invocation) is not True):
+            return deny("unverified_agent_reservation")
+    resource_effects = tuple(e for e in invocation.effects if e.kind in ("download", "install"))
+    if (not isinstance(resources, tuple)
+            or any(not isinstance(gate, ResourceGate) for gate in resources)
+            or len(resources) != len(resource_effects)
+            or any(sum(gate.effect == effect for gate in resources) != 1 for effect in resource_effects)):
+        return deny("unmatched_resources")
+    for effect in invocation.effects:
+        context = Context(invocation.project, invocation.tree, invocation.actor, invocation.role,
+                          invocation.candidate, invocation.inputs, EFFECT_OPERATIONS[effect.kind],
+                          effect.target)
+        result = decide(
+            context, evidence, verify_context=lambda *_: True,
+            verify_authority=verify_authority, verify_evidence=verify_evidence,
+            risk_requires_architect=invocation.risk_requires_architect,
+            ci_trigger=invocation.ci_trigger, expected_head=invocation.expected_head,
+        )
+        if result.decision != Decision.ALLOW:
+            return result
+        if effect in resource_effects:
+            gate = next(g for g in resources if g.effect == effect)
+            request = gate.request
+            if not isinstance(request, guard_contract.Request):
+                return deny("invalid_resource_request")
+            identity = request.identity
+            if (not identity or request.operation != effect.kind or request.target != effect.target
+                    or request.native_permission != invocation.native_permission
+                    or identity.project != invocation.project or identity.parent != invocation.tree
+                    or identity.role != invocation.role or identity.candidate != invocation.candidate
+                    or not callable(verify_resource)):
+                return deny("unverified_resource_request")
+            result = guard_contract.decide(
+                request, approval=gate.approval, now=gate.now,
+                verify_user_approval=verify_user_approval,
+                verify_request=lambda value: verify_resource(value, invocation, effect),
+            )
+            if result.decision != Decision.ALLOW:
+                return result
+    return Result(Decision.ALLOW, "verified_invocation")
+
+
+def decide_request(request, context, evidence=(), *, verify_binding=None,
+                   verify_context=None, verify_evidence=None, verify_authority=None,
+                   risk_requires_architect=False, ci_trigger=None, expected_head=None,
+                   approval=None, now=None, verify_user_approval=None):
+    """Compose T2's decision with governance at its trusted request boundary.
+
+    The host must authenticate the actual invocation, including direct or MCP
+    route, map its effective operation to ``context.operation``, and bind the
+    request, context, candidate and target in verify_binding. The other host
+    verifiers must establish assignment, current authority and independently
+    sourced, ordered evidence, including complete criterion coverage and revocation.
+    No verifier is supplied by this module or taken from the wire.
+
+    T2 currently supports only downloads and installs. Other protected operations
+    remain denied, not translated into a different operation. Read-only command
+    bypass in T2 is also denied here because this is a protected-effects entry.
+    An ALLOW is advisory; the host must recheck immediately before the effect
+    and preserve native permission, atomic approval consumption and cancellation.
+    """
+    if not isinstance(request, guard_contract.Request):
+        return Result(Decision.DENY, "invalid_request")
+
+    def verify_request(value):
+        identity = value.identity
+        if (not isinstance(context, Context) or not identity
+                or identity.project != context.project or identity.parent != context.tree
+                or identity.role != context.role or identity.candidate != context.candidate
+                or identity.gate != context.operation
+                or value.target != context.target or not callable(verify_binding)
+                or verify_binding(value, context) is not True):
+            return False
+        result = decide(
+            context, evidence, verify_context=verify_context,
+            verify_evidence=verify_evidence, verify_authority=verify_authority,
+            risk_requires_architect=risk_requires_architect, ci_trigger=ci_trigger,
+            expected_head=expected_head,
+        )
+        return result.decision == Decision.ALLOW
+
+    result = guard_contract.decide(
+        request, approval=approval, now=now, verify_user_approval=verify_user_approval,
+        verify_request=verify_request,
+    )
+    if result.decision == Decision.ALLOW and request.operation not in ("download", "install"):
+        return Result(Decision.DENY, "unsupported_protected_operation")
+    return result
 
 
 def decide(context, evidence=(), *, verify_context=None, verify_evidence=None,
