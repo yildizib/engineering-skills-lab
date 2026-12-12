@@ -3,3 +3,8 @@
 /.serena/
 /.beads/
 /.beads.gate.lock*
+/.agents/
+/.codex/
+/.opencode/
+/.claude/
+/.engineering-skills-lab.json

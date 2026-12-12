@@ -109,7 +109,8 @@ class Installation(unittest.TestCase):
         self.assertTrue(result.startswith(previous + b"\r\n"))
         self.assertNotIn(b"\n", result.replace(b"\r\n", b""))
         for relative in (".rk/cache/index", ".serena/cache/index", ".beads/embeddeddolt/data",
-                         ".beads.gate.lock", "docs/tasks.md", "custom.tmp"):
+                         ".beads.gate.lock", ".codex/config.toml", ".opencode/cache/index",
+                         ".claude/settings.local.json", ".agents/local/cache", "docs/tasks.md", "custom.tmp"):
             path = self.project / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
@@ -117,7 +118,9 @@ class Installation(unittest.TestCase):
         tracked = subprocess.check_output(["git", "ls-files"], cwd=self.project, text=True).splitlines()
         self.assertIn("docs/tasks.md", tracked)
         self.assertIn(".gitignore", tracked)
-        self.assertFalse(any(p.startswith((".rk/", ".beads", ".serena/")) or p == "custom.tmp" for p in tracked))
+        local_paths = (".rk/", ".beads", ".serena/", ".agents/", ".codex/",
+                       ".opencode/", ".claude/", ".engineering-skills-lab.json")
+        self.assertFalse(any(p.startswith(local_paths) or p == "custom.tmp" for p in tracked))
         self.install("codex")
         self.assertEqual(result, ignore.read_bytes())
 
