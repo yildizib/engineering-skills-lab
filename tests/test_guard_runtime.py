@@ -1,0 +1,176 @@
+import argparse
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import guard_contract as contract
+from scripts import guard_runtime as runtime
+from scripts import resource_guard as v1
+
+
+class RuntimeBoundary(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.home = self.root / "lab"
+        for item in (patch.object(v1, "HOME", self.home),
+                     patch.object(v1, "STATE", self.home / "state"),
+                     patch.object(tempfile, "tempdir", str(self.root))):
+            item.start()
+            self.addCleanup(item.stop)
+        usage = patch.object(v1.shutil, "disk_usage")
+        self.disk = usage.start()
+        self.addCleanup(usage.stop)
+        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
+        identity = contract.Identity("project", "parent", "developer", "candidate", "gate", True)
+        self.request = contract.Request(
+            1, "one", "ask", "", identity, operation="download",
+            operation_verified=True, target="fixture", target_version="1", target_verified=True,
+            requested_bytes=600_000_000,
+        )
+        self.marker = self.root / "marker"
+        self.command = [sys.executable, "-c",
+                        "from pathlib import Path; Path(%r).write_text('once')" % str(self.marker)]
+
+    def execute(self, request=None, **options):
+        options.setdefault("verify_request", lambda request, command: True)
+        options.setdefault("verify_quiescent", lambda pid: True)
+        return runtime.run(request or self.request, self.command, 1, **options)
+
+    def test_no_authority_or_native_denial_cannot_execute(self):
+        result = runtime.run(self.request, self.command, 1)
+        self.assertEqual(result["reason"], "missing_trusted_request_or_command")
+        self.assertEqual(self.execute(verify_request=lambda request, command: False)["reason"],
+                         "untrusted_request_evidence")
+        self.assertEqual(self.execute(replace(self.request, native_permission="deny"))["reason"],
+                         "native_denial")
+        self.assertFalse(self.marker.exists())
+
+    def test_verified_fixture_runs_once_and_duplicate_cannot_run_again(self):
+        result = self.execute()
+        self.assertEqual((result["exit_code"], result["process_state"]), (0, "PASS"))
+        self.assertEqual(self.marker.read_text(), "once")
+        self.assertEqual(self.execute()["reason"], "duplicate_request")
+
+    def test_budget_accumulates_across_requests_and_approval_is_single_use(self):
+        self.assertEqual(self.execute()["decision"], "ALLOW")
+        second = replace(self.request, request_id="two", requested_bytes=400_000_000)
+        self.assertEqual(self.execute(second)["decision"], "ALLOW")
+        third = replace(self.request, request_id="three", requested_bytes=1)
+        self.assertEqual(self.execute(third)["decision"], "REQUIRE_APPROVAL")
+        fake_approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                         1, 100, "fixture-approval", "user", 1)
+        verify = lambda approval: True  # Fixture verifier, not a user approval.
+        self.assertEqual(self.execute(third, approval=fake_approval, now=1,
+                                      verify_user_approval=verify)["decision"], "ALLOW")
+        fourth = replace(third, request_id="four")
+        self.assertEqual(self.execute(fourth, approval=fake_approval, now=1,
+                                      verify_user_approval=verify)["reason"],
+                         "approval_already_consumed")
+
+    def test_disk_denial_does_not_charge_budget_or_launch(self):
+        self.disk.return_value = argparse.Namespace(total=512 * v1.GIB, free=25 * v1.GIB)
+        self.assertEqual(self.execute()["reason"], "disk_budget")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
+
+    def test_disk_reserve_equality_passes_and_one_byte_less_fails(self):
+        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=26 * v1.GIB)
+        self.assertTrue(v1.preflight(6, [], download=True)["allowed"])
+        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=26 * v1.GIB - 1)
+        self.assertFalse(v1.preflight(6, [], download=True)["allowed"])
+
+    def test_unknown_completion_and_timeout_keep_budget_and_block_next_run(self):
+        result = self.execute(verify_quiescent=None)
+        self.assertEqual(result["decision"], "UNKNOWN")
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.execute(replace(self.request, request_id="two"))
+        records = list(v1.STATE.glob("v2-run-*"))
+        self.assertEqual(json.loads(records[0].read_text())["status"], "UNKNOWN")
+        ledger = json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())
+        self.assertEqual(ledger["charged"], 600_000_000)
+
+    def test_timeout_preserves_unknown_record(self):
+        slow = [sys.executable, "-c", "import time; time.sleep(2)"]
+        result = runtime.run(self.request, slow, 1, timeout=0.05,
+                             verify_request=lambda request, command: True)
+        self.assertEqual(result["reason"], "timeout")
+        self.assertEqual(json.loads(next(v1.STATE.glob("v2-run-*")).read_text())["status"],
+                         "UNKNOWN")
+
+    def test_legacy_lock_contends_across_processes(self):
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(self.home),
+                   PYTHONDONTWRITEBYTECODE="1")
+        command = [sys.executable, "-c",
+                   "from scripts import resource_guard as g\n"
+                   "with g.reservation(): print('unexpected')"]
+        with v1.reservation():
+            result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Another heavy operation is active", result.stderr)
+        self.assertEqual((v1.STATE / "heavy.lock").stat().st_nlink, 1)
+
+    def test_inherited_lock_survives_owner_death_until_child_exits(self):
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(self.home),
+                   PYTHONDONTWRITEBYTECODE="1")
+        child = "import time; print('ready',flush=True); time.sleep(1.5)"
+        owner = ("import subprocess,sys\nfrom scripts import resource_guard as g\n"
+                 "with g.reservation() as fd:\n"
+                 " p=subprocess.Popen([sys.executable,'-c',%r],pass_fds=(fd,))\n"
+                 " p.wait()\n") % child
+        process = subprocess.Popen([sys.executable, "-c", owner], env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(process.stdout.readline().strip(), "ready")
+            inode = (v1.STATE / "heavy.lock").stat().st_ino
+            process.kill()
+            process.wait(timeout=5)
+            with self.assertRaisesRegex(ValueError, "Another heavy operation"):
+                with v1.reservation():
+                    self.fail("Child still owns the inherited lock")
+            process.communicate(timeout=5)
+            with v1.reservation():
+                self.assertEqual((v1.STATE / "heavy.lock").stat().st_ino, inode)
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate(timeout=5)
+
+    def test_corrupt_ledger_and_unfinished_legacy_record_fail_closed(self):
+        self.execute()
+        ledger = next(v1.STATE.glob("v2-budget-*"))
+        ledger.write_text("{")
+        with self.assertRaises(ValueError):
+            self.execute(replace(self.request, request_id="two"))
+        ledger.unlink()
+        (v1.STATE / "run-fixture.json").write_text('{"status":"RUNNING"}')
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.execute(replace(self.request, request_id="two"))
+
+    def test_invalid_parameters_do_not_launch(self):
+        self.assertEqual(runtime.run(self.request, self.command, 0,
+                                     verify_request=lambda *args: True)["reason"], "invalid_peak")
+        self.assertEqual(self.execute(timeout=float("nan"))["reason"], "invalid_timeout")
+        self.assertEqual(self.execute(replace(self.request, requested_bytes=None))["reason"],
+                         "unknown_or_invalid_cost")
+        self.assertFalse(self.marker.exists())
+
+    def test_launch_failure_preserves_charge_and_unresolved_record(self):
+        command = [str(self.root / "missing-executable")]
+        with self.assertRaises(FileNotFoundError):
+            runtime.run(self.request, command, 1, verify_request=lambda *args: True)
+        self.assertEqual(json.loads(next(v1.STATE.glob("v2-run-*")).read_text())["status"],
+                         "UNKNOWN")
+        self.assertEqual(json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())["charged"],
+                         600_000_000)
+
+
+if __name__ == "__main__":
+    unittest.main()

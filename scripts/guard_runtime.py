@@ -1,0 +1,129 @@
+"""Conservative v2 execution boundary sharing the v1 heavy lock and root.
+
+No CLI or client adapter is provided. Verifiers are trusted integration
+dependencies; arbitrary records and agent-provided flags are not verifiers.
+Unknown process state and reserved transfer budget are deliberately retained.
+"""
+
+from dataclasses import replace
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import time
+
+from scripts import guard_contract as contract
+from scripts import resource_guard as v1
+
+
+def key(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def load_ledger(path):
+    if not path.exists():
+        return {"version": 1, "charged": 0, "requests": {}, "approvals": []}
+    data = json.loads(path.read_text())
+    if (not isinstance(data, dict) or set(data) != {"version", "charged", "requests", "approvals"}
+            or data["version"] != 1 or not contract.nonnegative_integer(data["charged"])
+            or not isinstance(data["requests"], dict) or not isinstance(data["approvals"], list)
+            or any(not isinstance(x, str) or not re.fullmatch(r"[a-f0-9]{64}", x)
+                   for x in data["approvals"])
+            or any(not isinstance(k, str) or not re.fullmatch(r"[a-f0-9]{64}", k)
+                   or not contract.nonnegative_integer(v) for k, v in data["requests"].items())
+            or sum(data["requests"].values()) != data["charged"]):
+        raise ValueError("Unverifiable transfer ledger")
+    return data
+
+
+def check_open_runs():
+    """Never infer that an unfinished v1 or v2 run is stale."""
+    for path in list(v1.STATE.glob("run-*.json")) + list(v1.STATE.glob("v2-run-*.json")):
+        record = json.loads(path.read_text())
+        if not isinstance(record, dict) or record.get("status") not in ("PASS", "FAIL"):
+            raise ValueError("An unfinished or unverifiable run requires reconciliation")
+
+
+def run(request, command, peak_gib, volumes=(), approval=None, now=None,
+        verify_request=None, verify_user_approval=None, verify_quiescent=None, timeout=None):
+    """Execute a verified structured request or fail closed.
+
+    verify_request must establish authority and bind *both* the request and
+    exact command to trusted evidence. verify_quiescent must independently
+    establish that no descendant remains. A missing verifier is not approval.
+    No retry, reuse, active monitoring or stale-record recovery is inferred.
+    """
+    if (not callable(verify_request) or not isinstance(command, (list, tuple)) or not command
+            or not all(isinstance(x, str) and x for x in command)):
+        return {"decision": "DENY", "reason": "missing_trusted_request_or_command"}
+    if not contract.valid_identity(request.identity):
+        return {"decision": "DENY", "reason": "unverified_identity"}
+    if request.command or request.operation not in ("download", "install"):
+        return {"decision": "DENY", "reason": "unverified_operation"}
+    if not contract.nonnegative_integer(request.requested_bytes):
+        return {"decision": "DENY", "reason": "unknown_or_invalid_cost"}
+    if type(peak_gib) not in (int, float) or not math.isfinite(peak_gib) or peak_gib <= 0:
+        return {"decision": "DENY", "reason": "invalid_peak"}
+    if (timeout is not None and (type(timeout) not in (int, float)
+                                 or not math.isfinite(timeout) or timeout <= 0)):
+        return {"decision": "DENY", "reason": "invalid_timeout"}
+    command = tuple(command)
+    with v1.reservation() as fd:
+        check_open_runs()
+        identity = request.identity
+        scope = key(json.dumps([identity.project, identity.parent], separators=(",", ":")))
+        ledger_path = v1.STATE / ("v2-budget-" + scope + ".json")
+        ledger = load_ledger(ledger_path)
+        request_key = key(request.request_id)
+        if request_key in ledger["requests"]:
+            return {"decision": "DENY", "reason": "duplicate_request"}
+        current = replace(request, transferred_bytes=ledger["charged"], reserved_bytes=0)
+        decision = contract.decide(
+            current, approval=approval, now=now, verify_user_approval=verify_user_approval,
+            verify_request=lambda value: verify_request(value, command),
+        )
+        if decision.decision != contract.Decision.ALLOW:
+            return {"decision": decision.decision.value, "reason": decision.reason}
+        approval_needed = (current.operation == "install"
+                           or ledger["charged"] + current.requested_bytes > contract.DOWNLOAD_LIMIT)
+        approval_key = key(approval.approval_id) if approval_needed else None
+        if approval_key and approval_key in ledger["approvals"]:
+            return {"decision": "DENY", "reason": "approval_already_consumed"}
+        checks = v1.preflight(peak_gib, list(volumes), download=True)
+        if not checks["allowed"]:
+            return {"decision": "DEFER", "reason": "disk_budget"}
+        # Charge the entire verified upper bound before launching. An interrupted
+        # operation never gets a speculative refund.
+        ledger["charged"] += current.requested_bytes
+        ledger["requests"][request_key] = current.requested_bytes
+        if approval_key:
+            ledger["approvals"].append(approval_key)
+        v1.save(ledger_path, ledger)
+        path = v1.STATE / ("v2-run-" + request_key + ".json")
+        record = {"version": 1, "request": request_key, "status": "RUNNING",
+                  "owner_pid": os.getpid(), "started": time.time()}
+        v1.save(path, record)
+        process = None
+        try:
+            process = subprocess.Popen(command, pass_fds=(fd,), start_new_session=True)
+            record["child_pid"] = process.pid
+            v1.save(path, record)
+            try:
+                code = process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                return {"decision": "UNKNOWN", "reason": "timeout"}
+            if callable(verify_quiescent) and verify_quiescent(process.pid) is True:
+                record["status"] = "PASS" if code == 0 else "FAIL"
+            else:
+                record["status"] = "UNKNOWN"
+            return {"decision": "ALLOW" if record["status"] != "UNKNOWN" else "UNKNOWN",
+                    "exit_code": code, "process_state": record["status"]}
+        finally:
+            if record["status"] == "RUNNING":
+                record["status"] = "UNKNOWN"
+            record["finished"] = time.time()
+            v1.save(path, record)
