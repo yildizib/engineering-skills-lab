@@ -84,8 +84,7 @@ class Resources(unittest.TestCase):
         options["fingerprint"] = "b" * 64
         with self.assertRaises(ValueError):
             self.run_job("pass", **options)
-        with self.assertRaisesRegex(ValueError, "reconciliation"):
-            self.run_job("exit(7)", **options)
+        self.assertEqual(self.run_job("exit(7)", **options)[1], 7)
 
     def test_nonzero_exit_is_reported(self):
         self.assertEqual(self.run_job("exit(7)")[1], 7)
@@ -271,8 +270,19 @@ class Resources(unittest.TestCase):
             self.run_job("pass", artifact=Path("missing"), fingerprint="a" * 64)
         records = list(guard.STATE.glob("run-*.json"))
         self.assertEqual(len(records), 1)
-        self.assertEqual(json.loads(records[0].read_text())["status"], "UNKNOWN")
+        record = json.loads(records[0].read_text())
+        self.assertEqual((record["status"], record["child_exit_code"]), ("FAIL", 0))
         self.assertEqual(list(guard.STATE.glob("artifact-*.json")), [])
+
+    def test_legacy_unknown_output_record_still_blocks(self):
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        path = guard.STATE / ("run-" + "a" * 32 + ".json")
+        path.write_text(json.dumps({"status": "UNKNOWN", "unverified": True}))
+        before = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.run_job("pass")
+        self.assertEqual(path.read_bytes(), before)
 
     def test_invalid_cleanup_id_and_unverified_git_sizes_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "Invalid run ID"):

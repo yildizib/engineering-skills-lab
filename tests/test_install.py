@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -100,6 +101,38 @@ class Installation(unittest.TestCase):
                     self.assertTrue((entry.parent / link).is_file(), (role, link))
         self.assertEqual({p.stem for p in (self.project / ".opencode/commands").glob("*.md")}, ROLES)
         self.assertFalse((self.project / "docs/quality-profile.md").exists())
+
+    def test_installed_v1_output_failure_does_not_block_other_projects(self):
+        self.install()
+        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        script = (
+            "import argparse,importlib.util,sys\n"
+            "from pathlib import Path\n"
+            "s=importlib.util.spec_from_file_location('fixture_guard',str(Path(sys.argv[1]).resolve()));"
+            "g=importlib.util.module_from_spec(s);s.loader.exec_module(g)\n"
+            "g.preflight=lambda *args,**kw:{'allowed':True}\n"
+            "a=argparse.Namespace(command=[sys.executable,'-c','pass'],task='fixture',"
+            "scratch=False,volume=[],peak_gib=1,artifact=Path('missing') if sys.argv[2]!='ok' else None,"
+            "image=None,fingerprint='a'*64 if sys.argv[2]!='ok' else None,download=False)\n"
+            "try:\n"
+            " result=g.execute(a);print(result[1])\n"
+            "except ValueError as e:\n print(str(e))\n"
+        )
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1]), PYTHONPATH="")
+        for project in (self.project, self.neighbor):
+            (project / "missing").unlink(missing_ok=True)
+        failed = subprocess.run([sys.executable, "-B", "-c", script, str(guard), "bad"],
+                                cwd=self.project, env=env, text=True, capture_output=True, check=True)
+        self.assertIn("Expected output is missing", failed.stdout)
+        (self.project / "missing").write_text("unchanged")
+        unchanged = subprocess.run([sys.executable, "-B", "-c", script, str(guard), "unchanged"],
+                                   cwd=self.project, env=env, text=True, capture_output=True, check=True)
+        self.assertIn("Output did not change", unchanged.stdout)
+        after = subprocess.run([sys.executable, "-B", "-c", script, str(guard), "ok"],
+                               cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
+        self.assertEqual(after.stdout.strip(), "0")
+        records = [json.loads(p.read_text()) for p in (guard.parents[1] / "state").glob("run-*.json")]
+        self.assertEqual(sorted(record["status"] for record in records), ["FAIL", "FAIL", "PASS"])
 
     def test_codex_only_and_update(self):
         self.install("codex")

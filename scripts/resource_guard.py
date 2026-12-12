@@ -274,6 +274,9 @@ def execute(args):
         save(path, record)
         try:
             result = subprocess.run(command, env=env, pass_fds=(fd,))
+            # A reaped child with invalid output is a known failure.
+            record["child_exit_code"] = result.returncode
+            record["status"] = "FAIL"
             if args.fingerprint and result.returncode == 0:
                 after = output_identity(args)
                 if not after:
