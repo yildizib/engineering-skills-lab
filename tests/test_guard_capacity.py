@@ -1,0 +1,132 @@
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import guard_capacity as capacity
+from scripts import resource_guard as v1
+
+
+class CapacityTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.home = self.root / "lab"
+        for item in (patch.object(v1, "HOME", self.home),
+                     patch.object(v1, "STATE", self.home / "state")):
+            item.start()
+            self.addCleanup(item.stop)
+        self.usage = patch.object(v1.shutil, "disk_usage")
+        self.disk = self.usage.start()
+        self.addCleanup(self.usage.stop)
+        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
+
+    def reserve(self, kind="light", requirements=()):
+        return capacity.reserve(kind, requirements, lambda kind, requirements: True)
+
+    def test_cross_process_three_light_and_one_emulator(self):
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(self.home),
+                   PYTHONDONTWRITEBYTECODE="1")
+        program = ("import sys\nfrom scripts import guard_capacity as c\n"
+                   "lease=c.reserve(sys.argv[1],(),lambda *args:True)\n"
+                   "print('ready',flush=True)\nsys.stdin.readline()\n"
+                   "c.finish(lease,lambda:True)\n")
+        workers = []
+        try:
+            for kind in ("light", "light", "light", "emulator"):
+                p = subprocess.Popen([sys.executable, "-c", program, kind], env=env,
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True)
+                workers.append(p)
+                self.assertEqual(p.stdout.readline().strip(), "ready")
+            for kind in ("light", "emulator"):
+                with self.assertRaisesRegex(ValueError, "slot"):
+                    self.reserve(kind)
+            with self.assertRaisesRegex(ValueError, "Another heavy operation"):
+                with v1.reservation():
+                    self.fail("Heavy lock must conflict with shared leases")
+        finally:
+            for p in workers:
+                if p.poll() is None:
+                    p.stdin.write("\n")
+                    p.stdin.flush()
+            for p in workers:
+                p.communicate(timeout=10)
+                self.assertEqual(p.returncode, 0)
+        with v1.reservation():
+            pass
+
+    def test_heavy_lock_blocks_light_and_retains_inode(self):
+        with v1.reservation():
+            inode = (v1.STATE / "heavy.lock").stat().st_ino
+            with self.assertRaisesRegex(ValueError, "Heavy operation"):
+                self.reserve()
+        lease = self.reserve()
+        self.assertEqual((v1.STATE / "heavy.lock").stat().st_ino, inode)
+        self.assertEqual(capacity.finish(lease, lambda: True), "CLOSED")
+
+    def test_devices_deduplicated_and_ambiguous_overlap_deferred(self):
+        other = self.root / "other"
+        other.mkdir()
+        grouped = capacity.targets_for(((self.root, 4), (other, 6)))
+        self.assertEqual(len(grouped), 1)
+        self.assertEqual(next(iter(grouped.values()))[1], 10)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            capacity.targets_for(((self.root, 1), (self.root, 2)))
+        first = self.reserve(requirements=((self.root, 1),))
+        try:
+            with self.assertRaisesRegex(ValueError, "uncertain"):
+                self.reserve(requirements=((other, 1),))
+            with patch.object(capacity, "targets_for", return_value={"987654": [other, 1]}):
+                second = self.reserve(requirements=((other, 1),))
+            self.assertEqual(capacity.finish(second, lambda: True), "CLOSED")
+        finally:
+            capacity.finish(first, lambda: True)
+
+    def test_disk_boundary_and_missing_verifier(self):
+        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=26 * v1.GIB)
+        lease = self.reserve(requirements=((self.root, 6 * v1.GIB),))
+        capacity.finish(lease, lambda: True)
+        self.disk.return_value = argparse.Namespace(total=400 * v1.GIB, free=26 * v1.GIB - 1)
+        with self.assertRaisesRegex(ValueError, "Insufficient"):
+            self.reserve(requirements=((self.root, 6 * v1.GIB),))
+        with self.assertRaisesRegex(ValueError, "Unverified"):
+            capacity.reserve("light", (), None)
+
+    def test_unknown_lease_blocks_v1_after_shared_lock_released(self):
+        lease = self.reserve()
+        self.assertEqual(capacity.finish(lease), "UNKNOWN")
+        with self.assertRaisesRegex(ValueError, "unresolved capacity"):
+            with v1.reservation():
+                self.fail("Unknown lease must not be released")
+        with self.assertRaisesRegex(ValueError, "Not the active"):
+            capacity.finish(lease, lambda: True)
+
+    def test_monitor_stops_owned_child_and_retains_uncertainty(self):
+        self.disk.side_effect = [
+            argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB),
+            argparse.Namespace(total=400 * v1.GIB, free=19 * v1.GIB),
+        ]
+        result = capacity.run("light", ((self.root, 1),),
+                              [sys.executable, "-c", "import time; time.sleep(2)"],
+                              lambda *args: True, lambda pid: True)
+        self.assertEqual((result["outcome"], result["status"]), ("disk_limit", "UNKNOWN"))
+        with self.assertRaisesRegex(ValueError, "unresolved capacity"):
+            with v1.reservation():
+                self.fail("Killed child does not prove descendant exit")
+
+    def test_launch_failure_retains_unknown_record(self):
+        with self.assertRaises(FileNotFoundError):
+            capacity.run("light", (), [str(self.root / "missing")], lambda *args: True)
+        with self.assertRaisesRegex(ValueError, "unresolved capacity"):
+            with v1.reservation():
+                self.fail("Launch failure needs reconciliation")
+
+
+if __name__ == "__main__":
+    unittest.main()

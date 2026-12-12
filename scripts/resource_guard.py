@@ -45,6 +45,10 @@ def reservation():
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Another heavy operation is active; reassess the need when it finishes") from None
+        for path in STATE.glob("capacity-*.json"):
+            record = json.loads(path.read_text())
+            if not isinstance(record, dict) or record.get("status") != "CLOSED":
+                raise ValueError("An unresolved capacity reservation requires reconciliation")
         yield fd
     finally:
         os.close(fd)
