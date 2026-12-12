@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -93,6 +94,83 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(bundle.rollback(self.root, preview, self.verify), "ROLLED_BACK")
         self.assertTrue((self.root / ".bundle.lock").is_file())
         self.assertEqual(len(list(self.root.glob(".rollback-*.json"))), 1)
+
+    def test_fresh_process_resumes_durable_receipt_and_preserves_edits(self):
+        identifier = bundle.stage(self.root, self.verify)
+        script = (
+            "import os,sys,tempfile\n"
+            "from pathlib import Path\n"
+            "from scripts import guard_bundle as b\n"
+            "tempfile.tempdir=sys.argv[1];root=Path(sys.argv[2]);"
+            "p=b.preview_rollback(root,sys.argv[3],lambda *args:True)\n"
+            "old=Path.unlink\n"
+            "def stop(path,*args,**kwargs):\n"
+            " old(path,*args,**kwargs);os._exit(73)\n"
+            "Path.unlink=stop\n"
+            "b.rollback(root,p,lambda *args:True)\n"
+        )
+        env = dict(os.environ, PYTHONPATH=str(bundle.SOURCE))
+        interrupted = subprocess.run([sys.executable, "-B", "-c", script, str(self.base),
+                                      str(self.root), identifier], env=env, timeout=10)
+        self.assertEqual(interrupted.returncode, 73)
+        receipt = next(self.root.glob(".rollback-*.json"))
+        receipt_id = receipt.name[len(".rollback-"):-len(".json")]
+        remaining = self.root / "bundles" / identifier / bundle.FILES[0]
+        remaining.write_bytes(b"preserve user edit")
+        resume = (
+            "import sys,tempfile\nfrom scripts import guard_bundle as b\n"
+            "tempfile.tempdir=sys.argv[1]\n"
+            "try: print(b.resume_rollback(sys.argv[2],sys.argv[3],lambda *args:True))\n"
+            "except ValueError: print('CONFLICT')\n"
+        )
+        command = [sys.executable, "-B", "-c", resume, str(self.base), str(self.root), receipt_id]
+        conflict = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+        self.assertEqual(conflict.stdout.strip(), "CONFLICT")
+        self.assertEqual(remaining.read_bytes(), b"preserve user edit")
+        self.assertTrue(receipt.exists())
+
+    def test_fresh_process_finishes_interrupted_rollback_without_preview(self):
+        identifier = bundle.stage(self.root, self.verify)
+        preview = bundle.preview_rollback(self.root, identifier, self.verify)
+        real = Path.unlink
+        count = 0
+        def interrupt(path, *args, **kwargs):
+            nonlocal count
+            count += 1
+            if count == 2:
+                raise OSError("interrupted")
+            return real(path, *args, **kwargs)
+        with patch.object(Path, "unlink", interrupt):
+            with self.assertRaises(OSError):
+                bundle.rollback(self.root, preview, self.verify)
+        receipt = next(self.root.glob(".rollback-*.json"))
+        receipt_id = receipt.name[len(".rollback-"):-len(".json")]
+        script = ("import sys,tempfile\nfrom scripts import guard_bundle as b\n"
+                  "tempfile.tempdir=sys.argv[1]\n"
+                  "print(b.resume_rollback(sys.argv[2],sys.argv[3],lambda *args:True))\n")
+        env = dict(os.environ, PYTHONPATH=str(bundle.SOURCE))
+        result = subprocess.run([sys.executable, "-B", "-c", script, str(self.base),
+                                 str(self.root), receipt_id], env=env, capture_output=True,
+                                text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "ROLLED_BACK")
+        self.assertEqual(bundle.resume_rollback(self.root, receipt_id, self.verify), "ROLLED_BACK")
+        self.assertTrue(receipt.exists())
+        self.assertTrue((self.root / ".bundle.lock").exists())
+
+    def test_resume_rejects_untrusted_or_tampered_receipt(self):
+        identifier = bundle.stage(self.root, self.verify)
+        preview = bundle.preview_rollback(self.root, identifier, self.verify)
+        with patch.object(Path, "unlink", side_effect=OSError("fixture")):
+            with self.assertRaises(OSError):
+                bundle.rollback(self.root, preview, self.verify)
+        receipt = next(self.root.glob(".rollback-*.json"))
+        receipt_id = receipt.name[len(".rollback-"):-len(".json")]
+        with self.assertRaises(ValueError):
+            bundle.resume_rollback(self.root, receipt_id, lambda *args: False)
+        receipt.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "receipt changed"):
+            bundle.resume_rollback(self.root, receipt_id, self.verify)
+        self.assertTrue((self.root / "bundles" / identifier / "manifest.json").exists())
 
     def test_root_authority_symlinks_and_disk_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "outside"):

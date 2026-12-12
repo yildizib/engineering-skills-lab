@@ -142,6 +142,11 @@ def _atomic_create(path, data):
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temporary, path, follow_symlinks=False)
+        parent = _open_directory(path.parent)
+        try:
+            os.fsync(parent)
+        finally:
+            os.close(parent)
     finally:
         os.unlink(temporary)
 
@@ -303,6 +308,44 @@ def rollback(root, preview, verify=None):
         if lock is not None:
             os.close(lock)
         os.close(root_fd)
+
+
+def resume_rollback(root, receipt_id, verify=None):
+    """Reconstruct a prior preview from a validated, retained rollback receipt."""
+    if not isinstance(receipt_id, str) or not re.fullmatch("[a-f0-9]{64}", receipt_id):
+        raise ValueError("Invalid rollback receipt ID")
+    path, root_fd = _root(root, "resume", verify)
+    lock = None
+    try:
+        lock = _lock(root_fd)
+        _reverify(path, root_fd, "resume", verify)
+        data, _ = _read(path / (".rollback-" + receipt_id + ".json"))
+        if _digest(data) != receipt_id:
+            raise ValueError("Rollback receipt changed")
+        record = json.loads(data)
+        if (not isinstance(record, dict) or set(record) != {"bundle", "identities"}
+                or not isinstance(record["bundle"], str)
+                or not re.fullmatch("[a-f0-9]{64}", record["bundle"])
+                or not isinstance(record["identities"], list)
+                or len(record["identities"]) != len(FILES) + 1):
+            raise ValueError("Invalid rollback receipt")
+        identities = []
+        for item in record["identities"]:
+            if (not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str)
+                    or not isinstance(item[1], list) or len(item[1]) != 5
+                    or any(type(value) is not int or value < 0 for value in item[1])):
+                raise ValueError("Invalid rollback receipt")
+            identities.append((item[0], tuple(item[1])))
+        if tuple(name for name, _ in identities) != ("manifest.json", *FILES):
+            raise ValueError("Invalid rollback receipt")
+        preview = RollbackPreview(record["bundle"], tuple(identities))
+    finally:
+        if lock is not None:
+            os.close(lock)
+        os.close(root_fd)
+    # rollback reacquires the lock, revalidates the receipt, root and every
+    # remaining file, and obtains fresh no-consumer/exclusivity proof.
+    return rollback(root, preview, verify)
 
 
 def doctor(root, identifier, client, version, config, tool_path, verify=None, probe=None):
