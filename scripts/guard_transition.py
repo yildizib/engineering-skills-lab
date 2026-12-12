@@ -161,20 +161,7 @@ def _other_records(own_name=None):
 
 def require_closed_record(path):
     """Existing Guard entry points block on every unfinished or corrupt journal."""
-    if not re.fullmatch(r"transition-[a-f0-9]{32}\.json", path.name):
-        raise ValueError("Invalid transition journal")
-    state_fd = os.open(v1.STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        record = guard_recovery._read_record(state_fd, path.name)
-    finally:
-        os.close(state_fd)
-    if (set(record) != {"version", "id", "status", "scope", "authority", "rollback_authority"}
-            or record.get("version") != 1 or record.get("id") != path.name[11:-5]
-            or record.get("status") != "ROLLED_BACK"
-            or any(not isinstance(record.get(key), str)
-                   or not re.fullmatch("[a-f0-9]{64}", record[key])
-                   for key in ("scope", "authority", "rollback_authority"))):
-        raise ValueError("Unfinished or unverifiable transition requires reconciliation")
+    v1.require_closed_transition(path)
 
 
 def _verified(scope, authority, environment, descriptors):

@@ -42,8 +42,32 @@ def check_unresolved_runs():
         if not isinstance(record, dict) or record.get("status") not in ("PASS", "FAIL"):
             raise ValueError("An unfinished or unverifiable run requires reconciliation")
     for path in STATE.glob("transition-*.json"):
-        from scripts import guard_transition
-        guard_transition.require_closed_record(path)
+        require_closed_transition(path)
+
+
+def require_closed_transition(path):
+    """Validate the journal without importing a non-installed v2 package."""
+    if not re.fullmatch(r"transition-[a-f0-9]{32}\.json", path.name):
+        raise ValueError("Invalid transition journal")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+            raise ValueError("Unverifiable transition journal")
+        data = os.read(fd, 65537)
+        if len(data) > 65536:
+            raise ValueError("Unverifiable transition journal")
+        record = json.loads(data)
+    finally:
+        os.close(fd)
+    if (not isinstance(record, dict)
+            or set(record) != {"version", "id", "status", "scope", "authority", "rollback_authority"}
+            or record.get("version") != 1 or record.get("id") != path.name[11:-5]
+            or record.get("status") != "ROLLED_BACK"
+            or any(not isinstance(record.get(key), str)
+                   or not re.fullmatch("[a-f0-9]{64}", record[key])
+                   for key in ("scope", "authority", "rollback_authority"))):
+        raise ValueError("Unfinished or unverifiable transition requires reconciliation")
 
 
 def reconcile_run(run_id, verify=None):

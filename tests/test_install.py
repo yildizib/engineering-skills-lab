@@ -134,6 +134,29 @@ class Installation(unittest.TestCase):
         records = [json.loads(p.read_text()) for p in (guard.parents[1] / "state").glob("run-*.json")]
         self.assertEqual(sorted(record["status"] for record in records), ["FAIL", "FAIL", "PASS"])
 
+    def test_installed_standalone_v1_validates_transition_journals(self):
+        self.install()
+        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        state = guard.parents[1] / "state"
+        state.mkdir(mode=0o700)
+        identifier = "a" * 32
+        journal = state / ("transition-" + identifier + ".json")
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1]), PYTHONPATH="")
+        command = [str(guard), "resource", "create", "--task", "fixture", "--kind", "temporary",
+                   "--identity", "synthetic"]
+        closed = {"version": 1, "id": identifier, "status": "ROLLED_BACK",
+                  "scope": "b" * 64, "authority": "c" * 64, "rollback_authority": "d" * 64}
+        journal.write_text(json.dumps(closed))
+        result = subprocess.run(command, cwd=self.neighbor, env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "ACTIVE")
+        for data in (json.dumps({**closed, "status": "PREPARED"}), "{"):
+            journal.write_text(data)
+            denied = subprocess.run(command, cwd=self.neighbor, env=env, text=True, capture_output=True)
+            self.assertNotEqual(denied.returncode, 0)
+            self.assertNotIn("ModuleNotFoundError", denied.stderr)
+            self.assertEqual(journal.read_text(), data)
+
     def test_codex_only_and_update(self):
         self.install("codex")
         first = snapshot(self.project)
