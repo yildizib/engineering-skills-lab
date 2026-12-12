@@ -2,7 +2,12 @@
 
 ## PO için başlangıç
 
-İlk planlamada istemcinin sunduğu MCP araçları arasında Serena, Context Mode, Beads ve Basic Memory işlevlerini ara. Terminal varsa `command -v` ile `rtk`, `bd` ve `ccusage` komutlarını ayrı ayrı kontrol et. Erişimi ve gereken alternatifleri proje kalite profilinin **Araçlar** bölümünde kısaca kaydet. Mevcut profilde bölüm eksikse ekle. Sonraki oturumlarda o iş için gereken aracı kontrol et. Eksik bir yardımcı araç için aşağıdaki alternatifle ilerle. Zorunlu bir testin kendisi çalıştırılamıyorsa sonucu teslim sözleşmesine göre açık bırak.
+İlk Mimar dahil her uzman atamasından önce, proje kökü ve atanacak worktree için aşağıdaki hazırlığı doğrula. İlk çalışmada altı aracı denetle; sonraki çalışmada mevcut kanıtı kullan ve değişen yol, oturum veya yapılandırmayı yeniden doğrula.
+
+1. Önce yerel veri ve önbellek yollarını belirle. Aşağıdaki Git kontrolünü yap; eksik ignore kuralını ekle ve gerçek yollar için `git check-ignore --no-index` ile doğrula. Yeni worktree'lerde de aynı denetimi yap. Yerel araç verileri takipteyse kurala rağmen paylaşılabileceğini dikkate al.
+2. Serena'yı hedef worktree ile etkinleştir ve doğru yolu doğrula. Context Mode'un aynı çalışma dizininden gerçek bir araç çağrısını tamamladığını kontrol et. RTK ile zararsız bir desteklenen komut çalıştır ve ölçümün kaydedildiğini kontrol et. Beads'in ana proje veritabanını doğrula; yoksa aşağıdaki yöntemle başlat. Basic Memory için proje klasörünü belirle ve kapsamlı arama ile erişimi doğrula. ccusage için yerel istemci raporunu çevrimdışı çalıştır; bu kontrol için raporun tamamını bağlama alma.
+3. Eksik aktivasyonu ilgili aracın mevcut yerel komutu veya MCP bağlantısıyla tamamla, sonucu yeniden doğrula. Mevcut kullanıcı ayarlarını ve kancaları koru; yetki veya istemci yeniden başlatması gerekiyorsa engeli kısa biçimde bildir. Başarılı kontrolü, hedef yolu, kullanılan alternatif veya engeli kalite profilinin **Araçlar** bölümüne tarihli kaydet. Mevcut profilde bölüm eksikse ekle. Yalnız komutun kurulmuş olmasını aktivasyon kanıtı sayma.
+4. Eksik araç için mümkün olan düzeltme denendikten sonra alternatif yöntemi açıkça kaydet. Yerel veri koruması sağlanmadıysa o çalışma dizininde görev dağıtma. Diğer erişim eksiklerinde aşağıdaki alternatifle ilerle; zorunlu bir testin kendisi çalıştırılamıyorsa sonucu teslim sözleşmesine göre açık bırak.
 
 ## Uzmanların çalışma dizini ve kanıtı
 

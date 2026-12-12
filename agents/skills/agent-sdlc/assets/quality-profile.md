@@ -23,6 +23,22 @@ Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygu
 - Kontrol edilen istemci ve tarih:
 - Erişilebilen MCP araçları ve terminal komutları; eksik araç için kullanılacak yöntem:
 - Worktree’lerin paylaşacağı Basic Memory proje adı ve bu repoya ayrılan not klasörü:
+- Proje kökü ve worktree bazında ignore/aktivasyon doğrulaması, tarih ve kanıt:
+
+## Model kararları
+
+- İstemci, proje kapsamı, son kullanıcı onayı ve tarih:
+
+| Rol | Model | Reasoning effort | Yeterlilik gerekçesi | Onaylı alternatif ve kullanım koşulu |
+|---|---|---|---|---|
+| PO | | | | |
+| Mimar | | | | |
+| Developer | | | | |
+| Reviewer | | | | |
+| Tester | | | | |
+| QA | | | | |
+
+- Basic Memory karar notu:
 
 ## Değişen satır kapsamı
 

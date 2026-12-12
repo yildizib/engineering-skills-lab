@@ -37,7 +37,7 @@ Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırl
 
 ## Rol modelleri
 
-Codex’te ana oturumu `gpt-6.2-sol` ve `high` reasoning effort ile başlat. Ana ajan Mimar için `gpt-6.2-sol` / `medium`, Developer, Tester, Reviewer ve QA için `gpt-6.1-terra` / `low` seçer. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
+PO, ilk atamadan önce mevcut istemcide araçları aktive eder, proje ve worktree veri dizinlerinin Git dışında kaldığını doğrular. [Proje model seçimi](agents/skills/agent-sdlc/references/model-secimi.md) ile her rol için yeterli en ekonomik modeli ve reasoning seviyesini kullanıcıya sunar. Onaylı karar proje kalite profili ve Basic Memory'de saklanır. Sonraki işlerde aynı proje ve istemci için uygun onaylı profil yeniden sorulmadan kullanılır. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
 
 ## Fazlar ve iş kayıtları
 

@@ -14,6 +14,7 @@ ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester", "qa"}
 NEW_RESOURCES = (
     "agent-sdlc/assets/quality-profile.md",
     "agent-sdlc/references/ortak-araclar.md",
+    "agent-sdlc/references/model-secimi.md",
     "agent-sdlc/references/teslim-sozlesmesi.md",
 )
 
