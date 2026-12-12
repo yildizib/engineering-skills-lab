@@ -60,6 +60,7 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
     exact command to trusted evidence. verify_quiescent must independently
     establish that no descendant remains. A missing verifier is not approval.
     No retry, reuse, active monitoring or stale-record recovery is inferred.
+    The legacy planning ``now`` argument is ignored for execution authorization.
     """
     if (not callable(verify_request) or not isinstance(command, (list, tuple)) or not command
             or not all(isinstance(x, str) and x for x in command)):
@@ -97,7 +98,7 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
             return {"decision": "DENY", "reason": "duplicate_request"}
         current = replace(request, transferred_bytes=ledger["charged"], reserved_bytes=0)
         decision = contract.decide(
-            current, approval=approval, now=now, verify_user_approval=verify_user_approval,
+            current, approval=approval, now=int(time.time()), verify_user_approval=verify_user_approval,
             verify_request=lambda value: verify_request(value, command),
         )
         if decision.decision != contract.Decision.ALLOW:
@@ -110,6 +111,9 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         checks = v1.preflight(peak_gib, list(volumes), download=True)
         if not checks["allowed"]:
             return {"decision": "DEFER", "reason": "disk_budget"}
+        if approval_needed and not contract.valid_approval(
+                current, approval, int(time.time()), verify_user_approval):
+            return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
         # Charge the entire verified upper bound before launching. An interrupted
         # operation never gets a speculative refund.
         ledger["charged"] += current.requested_bytes

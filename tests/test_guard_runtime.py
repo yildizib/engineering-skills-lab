@@ -80,7 +80,7 @@ class RuntimeBoundary(unittest.TestCase):
         third = replace(self.request, request_id="three", requested_bytes=1)
         self.assertEqual(self.execute(third)["decision"], "REQUIRE_APPROVAL")
         fake_approval = contract.Approval("project", "parent", "download", "fixture", "1",
-                                         1, 100, "fixture-approval", "user", 1)
+                                         1, int(time.time()) + 100, "fixture-approval", "user", 1)
         verify = lambda approval: True  # Fixture verifier, not a user approval.
         self.assertEqual(self.execute(third, approval=fake_approval, now=1,
                                       verify_user_approval=verify)["decision"], "ALLOW")
@@ -88,6 +88,28 @@ class RuntimeBoundary(unittest.TestCase):
         self.assertEqual(self.execute(fourth, approval=fake_approval, now=1,
                                       verify_user_approval=verify)["reason"],
                          "approval_already_consumed")
+
+    def test_planning_timestamp_cannot_authorize_expired_approval(self):
+        request = replace(self.request, requested_bytes=1_000_000_001)
+        approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                     request.requested_bytes, int(time.time()) - 1,
+                                     "expired", "user", 1)
+        result = self.execute(request, approval=approval, now=1,
+                              verify_user_approval=lambda approval: True)
+        self.assertEqual(result["decision"], "REQUIRE_APPROVAL")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
+
+    def test_approval_expiring_during_preflight_is_not_consumed(self):
+        request = replace(self.request, requested_bytes=1_000_000_001)
+        approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                     request.requested_bytes, 150, "fixture", "user", 1)
+        with patch.object(runtime.time, "time", side_effect=[100, 150]):
+            result = self.execute(request, approval=approval, now=1,
+                                  verify_user_approval=lambda approval: True)
+        self.assertEqual(result["decision"], "REQUIRE_APPROVAL")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(list(v1.STATE.glob("v2-budget-*")))
 
     def test_disk_denial_does_not_charge_budget_or_launch(self):
         self.disk.return_value = argparse.Namespace(total=512 * v1.GIB, free=25 * v1.GIB)
