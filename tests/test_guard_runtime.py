@@ -142,6 +142,45 @@ class RuntimeBoundary(unittest.TestCase):
         self.assertEqual(json.loads(next(v1.STATE.glob("v2-run-*")).read_text())["status"],
                          "UNKNOWN")
 
+    def test_disk_exhaustion_cancels_real_owned_worker_and_retains_charge(self):
+        worker = [sys.executable, "-c",
+                  "from pathlib import Path;import time;Path(%r).write_text('ready');time.sleep(10)"
+                  % str(self.marker)]
+        safe = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
+        low = argparse.Namespace(total=400 * v1.GIB, free=19 * v1.GIB)
+        self.disk.side_effect = lambda path: low if self.marker.exists() else safe
+        result = runtime.run(self.request, worker, 1, timeout=5,
+                             verify_request=lambda *args: True,
+                             verify_no_handoff=lambda command: True)
+        self.assertEqual(result["reason"], "disk_limit")
+        record = json.loads(next(v1.STATE.glob("v2-run-*")).read_text())
+        self.assertEqual(record["status"], "UNKNOWN")
+        self.assertEqual(record["observation"]["reason"], "child_reaped_descendants_unverified")
+        with self.assertRaises(ProcessLookupError):
+            os.kill(record["child_pid"], 0)
+        self.assertEqual(json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())["charged"],
+                         600_000_000)
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.execute(replace(self.request, request_id="later"))
+
+    def test_unknown_disk_capacity_cancels_real_owned_worker(self):
+        worker = [sys.executable, "-c",
+                  "from pathlib import Path;import time;Path(%r).write_text('ready');time.sleep(10)"
+                  % str(self.marker)]
+        safe = argparse.Namespace(total=400 * v1.GIB, free=100 * v1.GIB)
+        def disk(path):
+            if self.marker.exists():
+                raise OSError("fixture capacity unavailable")
+            return safe
+        self.disk.side_effect = disk
+        result = runtime.run(self.request, worker, 1, timeout=5,
+                             verify_request=lambda *args: True,
+                             verify_no_handoff=lambda command: True)
+        self.assertEqual(result["reason"], "disk_unknown")
+        record = json.loads(next(v1.STATE.glob("v2-run-*")).read_text())
+        self.assertEqual(record["status"], "UNKNOWN")
+        self.assertEqual(record["observation"]["reason"], "child_reaped_descendants_unverified")
+
     def test_live_descendant_prevents_completion_despite_fixture_callback(self):
         child = ("import subprocess,sys,time\n"
                  "subprocess.Popen([sys.executable,'-c','import time; time.sleep(0.6)'])\n"

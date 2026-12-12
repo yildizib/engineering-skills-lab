@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import time
+from pathlib import Path
 
 from scripts import guard_contract as contract
 from scripts import guard_process
@@ -51,6 +52,47 @@ def reconcile_run(request_key, verify=None):
     return guard_recovery._owner_reconcile("v2-run", request_key, verify)
 
 
+def _admitted_targets(checks):
+    targets = []
+    for item in checks["volumes"]:
+        path = Path(item["volume"])
+        info = path.stat()
+        if not path.is_dir():
+            raise ValueError("Unverifiable disk target")
+        targets.append((path, info.st_dev, info.st_ino))
+    if not targets:
+        raise ValueError("No admitted disk targets")
+    return tuple(targets)
+
+
+def _monitor(process, identity, source, targets, timeout):
+    """Monitor admitted filesystems and stop only a verified owned child."""
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while True:
+        try:
+            floor, percent = v1.disk_limits()
+            for path, device, inode in targets:
+                info = path.stat()
+                if not path.is_dir() or (info.st_dev, info.st_ino) != (device, inode):
+                    raise ValueError("Disk target changed")
+                usage = v1.shutil.disk_usage(path)
+                if (type(usage.total) is not int or type(usage.free) is not int
+                        or usage.total <= 0 or not 0 <= usage.free <= usage.total):
+                    raise ValueError("Invalid disk observation")
+                if usage.free < max(floor * v1.GIB, usage.total * percent / 100):
+                    return "disk_limit", guard_process.cancel_child(process, identity, source, 1)
+        except (OSError, ValueError):
+            return "disk_unknown", guard_process.cancel_child(process, identity, source, 1)
+        if deadline is not None and time.monotonic() >= deadline:
+            return "timeout", guard_process.cancel_child(process, identity, source, 1)
+        interval = 0.1 if deadline is None else min(0.1, max(0.001, deadline - time.monotonic()))
+        try:
+            process.wait(timeout=interval)
+            return "exited", guard_process.observe_group(identity, source)
+        except subprocess.TimeoutExpired:
+            continue
+
+
 def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         verify_request=None, verify_user_approval=None, verify_quiescent=None, timeout=None,
         verify_no_handoff=None):
@@ -59,7 +101,7 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
     verify_request must establish authority and bind *both* the request and
     exact command to trusted evidence. verify_quiescent must independently
     establish that no descendant remains. A missing verifier is not approval.
-    No retry, reuse, active monitoring or stale-record recovery is inferred.
+    No retry, reuse or stale-record recovery is inferred.
     The legacy planning ``now`` argument is ignored for execution authorization.
     """
     if (not callable(verify_request) or not isinstance(command, (list, tuple)) or not command
@@ -111,6 +153,7 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         checks = v1.preflight(peak_gib, list(volumes), download=True)
         if not checks["allowed"]:
             return {"decision": "DEFER", "reason": "disk_budget"}
+        targets = _admitted_targets(checks)
         if approval_needed and not contract.valid_approval(
                 current, approval, int(time.time()), verify_user_approval):
             return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
@@ -126,20 +169,18 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
                   "owner_pid": os.getpid(), "started": time.time()}
         v1.save(path, record)
         process = None
+        identity = None
         try:
             process = subprocess.Popen(command, pass_fds=(fd,), start_new_session=True)
             record["child_pid"] = process.pid
             identity = guard_process.capture(process, process_source)
             record["identity"] = asdict(identity)
             v1.save(path, record)
-            try:
-                code = process.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                record["observation"] = guard_process.cancel_child(
-                    process, identity, process_source, 1)
-                return {"decision": "UNKNOWN", "reason": "timeout"}
-            observation = guard_process.observe_group(identity, process_source)
+            outcome, observation = _monitor(process, identity, process_source, targets, timeout)
             record["observation"] = observation
+            if outcome != "exited":
+                return {"decision": "UNKNOWN", "reason": outcome}
+            code = process.returncode
             if (observation.get("reason") == "absence_not_containment"
                     and callable(verify_quiescent)
                     and verify_quiescent(identity, observation) is True):
@@ -148,6 +189,10 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
                 record["status"] = "UNKNOWN"
             return {"decision": "ALLOW" if record["status"] != "UNKNOWN" else "UNKNOWN",
                     "exit_code": code, "process_state": record["status"]}
+        except BaseException:
+            if process is not None and identity is not None and process.poll() is None:
+                record["observation"] = guard_process.cancel_child(process, identity, process_source, 1)
+            raise
         finally:
             if record["status"] == "RUNNING":
                 record["status"] = "UNKNOWN"
