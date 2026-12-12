@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -41,7 +42,8 @@ class Resources(unittest.TestCase):
     def run_job(self, code, **options):
         args = dict(command=[sys.executable, "-c", code], task="F-02/T1", scratch=False,
                     volume=[], peak_gib=2, artifact=None, image=None, fingerprint=None, download=False)
-        return guard.execute(argparse.Namespace(**{**args, **options}))
+        return guard.execute(argparse.Namespace(**{**args, **options}),
+                             verify_quiescent=lambda record, result: "b" * 64)
 
     def test_capacity_guards_before_execution_and_deduplicates_volumes(self):
         self.disk(21)
@@ -128,7 +130,10 @@ class Resources(unittest.TestCase):
         self.assertFalse(Path("started").exists())
 
     def cli(self, *args):
-        with patch.object(sys, "argv", ["resource-guard", *args]):
+        original = guard.execute
+        with patch.object(guard, "execute", side_effect=lambda args: original(
+                args, verify_quiescent=lambda record, result: "b" * 64)), \
+                patch.object(sys, "argv", ["resource-guard", *args]):
             return guard.main()
 
     def test_shared_ownership_requires_consumer_acceptance(self):
@@ -292,6 +297,74 @@ class Resources(unittest.TestCase):
         record = json.loads(next(guard.STATE.glob("run-*.json")).read_text())
         self.assertEqual(record["status"], "UNKNOWN")
         self.assertNotIn("child_exit_code", record)
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.run_job("pass")
+
+    def test_live_descendant_and_unknown_output_failure_are_not_released(self):
+        args = argparse.Namespace(command=[sys.executable, "-c",
+            "import os,subprocess,sys,time\n"
+            "subprocess.Popen([sys.executable,'-c','import time;time.sleep(1.5)'],close_fds=False)\n"
+            "time.sleep(0.1)\n"], task="fixture", scratch=False, volume=[], peak_gib=1,
+            artifact=Path("missing"), image=None, fingerprint="a" * 64, download=False)
+        with self.assertRaisesRegex(ValueError, "quiescence is unverified"):
+            guard.execute(args)
+        path = next(guard.STATE.glob("run-*.json"))
+        record = json.loads(path.read_text())
+        self.assertEqual((record["status"], record["output_failure"]), ("UNKNOWN", "missing"))
+        status = guard.legacy_output_status(record["run"])
+        self.assertEqual(status["status"], "BLOCKED")
+        self.assertIn("quiescence", status["missing_evidence"])
+        with self.assertRaises(BlockingIOError):
+            guard.reconcile_legacy_output(record["run"], verify=lambda *args: "b" * 64)
+        self.assertIn("trusted host", guard.legacy_output_status(record["run"])["retry"])
+        with self.assertRaisesRegex(ValueError, "reconciliation|active"):
+            self.run_job("pass")
+        os.chdir(self.root)
+        with patch.object(sys, "argv", ["resource-guard", "doctor"]):
+            self.assertEqual(guard.main()[0]["api"], 1)
+        time.sleep(1.6)  # Let the disposable descendant finish before fixture cleanup.
+        original = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "unverified"):
+            guard.reconcile_legacy_output(record["run"], verify=lambda *args: None)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(guard.reconcile_legacy_output(record["run"], lambda *args: "c" * 64),
+                         "RECONCILED")
+        self.assertEqual(guard.reconcile_legacy_output(record["run"], lambda *args: "c" * 64),
+                         "RECONCILED")
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(self.run_job("pass")[1], 0)
+
+    def test_reconcile_preserves_original_and_requires_independent_proof(self):
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        (guard.STATE / "heavy.lock").touch(mode=0o600)
+        identifier = "a" * 32
+        path = guard.STATE / ("run-" + identifier + ".json")
+        path.write_text(json.dumps({"run": identifier, "project": "fixture", "task": "work",
+                                    "pid": 123, "status": "UNKNOWN", "unverified": True}))
+        before = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "unverified"):
+            guard.reconcile_legacy_output(identifier, lambda *args: None)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64),
+                         "RECONCILED")
+        self.assertEqual(guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64),
+                         "RECONCILED")
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(guard.legacy_output_status(identifier)["status"], "RECONCILED")
+        with guard.reservation():
+            pass
+        path.write_text(json.dumps({**json.loads(before), "task": "changed"}))
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            with guard.reservation():
+                self.fail("Changed original record must invalidate evidence")
+
+    def test_boolean_claim_does_not_prove_no_handoff(self):
+        args = argparse.Namespace(command=[sys.executable, "-c", "pass"], task="fixture",
+                                  scratch=False, volume=[], peak_gib=1, artifact=None,
+                                  image=None, fingerprint=None, download=False)
+        result, code = guard.execute(args, verify_quiescent=lambda *args: True)
+        self.assertEqual((result["status"], code), ("UNKNOWN", 2))
         with self.assertRaisesRegex(ValueError, "reconciliation"):
             self.run_job("pass")
 

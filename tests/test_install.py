@@ -115,7 +115,7 @@ class Installation(unittest.TestCase):
             "scratch=False,volume=[],peak_gib=1,artifact=Path('missing') if sys.argv[2]!='ok' else None,"
             "image=None,fingerprint='a'*64 if sys.argv[2]!='ok' else None,download=False)\n"
             "try:\n"
-            " result=g.execute(a);print(result[1])\n"
+            " result=g.execute(a,verify_quiescent=lambda record,result:'f'*64);print(result[1])\n"
             "except ValueError as e:\n print(str(e))\n"
         )
         env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1]), PYTHONPATH="")
@@ -156,6 +156,62 @@ class Installation(unittest.TestCase):
             self.assertNotEqual(denied.returncode, 0)
             self.assertNotIn("ModuleNotFoundError", denied.stderr)
             self.assertEqual(journal.read_text(), data)
+
+    def test_baseline_install_upgrade_preserves_and_reconciles_legacy_output_hold(self):
+        baseline = "55657bd66e81181735733943fc7e7e8a4a774d7d"
+        history = Path(os.environ.get("F001_BASELINE_REPO", LAB))
+        for relative in ("install.sh", "scripts/install.py", "scripts/resource_guard.py"):
+            content = subprocess.check_output(["git", "show", baseline + ":" + relative], cwd=history)
+            (self.source / relative).write_bytes(content)
+        self.install()
+        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        artifact = self.project / "app"
+        artifact.write_text("unchanged")
+        run = (
+            "import argparse,importlib.util,sys\nfrom pathlib import Path\n"
+            "s=importlib.util.spec_from_file_location('fixture_guard',str(Path(sys.argv[1]).resolve()));"
+            "g=importlib.util.module_from_spec(s);s.loader.exec_module(g)\n"
+            "g.preflight=lambda *args,**kw:{'allowed':True}\n"
+            "a=argparse.Namespace(command=[sys.executable,'-c','pass'],task='fixture',"
+            "scratch=False,volume=[],peak_gib=1,artifact=Path('app') if sys.argv[2]=='old' else None,"
+            "image=None,fingerprint='a'*64 if sys.argv[2]=='old' else None,download=False)\n"
+            "try:\n"
+            " result=g.execute(a) if sys.argv[2]=='old' else g.execute(a,verify_quiescent=lambda *x:'f'*64);"
+            "print(result[1])\n"
+            "except ValueError as e: print(str(e))\n"
+        )
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1]), PYTHONPATH="")
+        before_upgrade = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "old"],
+                                        cwd=self.project, env=env, text=True, capture_output=True, check=True)
+        self.assertIn("Output did not change", before_upgrade.stdout)
+        state = guard.parents[1] / "state"
+        original_path = next(state.glob("run-*.json"))
+        original = original_path.read_bytes()
+        record = json.loads(original)
+        self.assertEqual((record["status"], record["unverified"]), ("UNKNOWN", True))
+        for relative in ("install.sh", "scripts/install.py", "scripts/resource_guard.py"):
+            shutil.copy2(LAB / relative, self.source / relative)
+        self.install()
+        blocked = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "new"],
+                                 cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
+        self.assertIn("reconciliation", blocked.stdout)
+        status = subprocess.run([str(guard), "legacy-output-status", "--run", record["run"]],
+                                cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(status.stdout)["status"], "BLOCKED")
+        reconcile = (
+            "import importlib.util,sys\nfrom pathlib import Path\n"
+            "s=importlib.util.spec_from_file_location('fixture_guard',str(Path(sys.argv[1]).resolve()));"
+            "g=importlib.util.module_from_spec(s);s.loader.exec_module(g)\n"
+            "print(g.reconcile_legacy_output(sys.argv[2],lambda record,digest,binding:'f'*64))\n"
+        )
+        command = [sys.executable, "-B", "-c", reconcile, str(guard), record["run"]]
+        for _ in range(2):
+            result = subprocess.run(command, cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
+            self.assertEqual(result.stdout.strip(), "RECONCILED")
+        self.assertEqual(original_path.read_bytes(), original)
+        after = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "new"],
+                               cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
+        self.assertEqual(after.stdout.strip(), "0")
 
     def test_codex_only_and_update(self):
         self.install("codex")

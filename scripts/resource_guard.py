@@ -16,6 +16,7 @@ import tempfile
 import time
 import uuid
 from contextlib import contextmanager
+from types import MappingProxyType
 
 API = 1
 GIB = 1024 ** 3
@@ -38,11 +39,134 @@ def private_dir(path):
 def check_unresolved_runs():
     """Do not infer process death from a released lock or missing PID."""
     for path in list(STATE.glob("run-*.json")) + list(STATE.glob("v2-run-*.json")):
-        record = json.loads(path.read_text())
-        if not isinstance(record, dict) or record.get("status") not in ("PASS", "FAIL"):
+        data, _ = _read_owned_record(path)
+        record = json.loads(data)
+        if (not isinstance(record, dict) or
+                (record.get("status") not in ("PASS", "FAIL")
+                 and not _verified_legacy_release(path, data, record))):
             raise ValueError("An unfinished or unverifiable run requires reconciliation")
     for path in STATE.glob("transition-*.json"):
         require_closed_transition(path)
+
+
+def _read_owned_record(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+            raise ValueError("Unverifiable run record")
+        data = os.read(fd, 65537)
+        if len(data) > 65536:
+            raise ValueError("Unverifiable run record")
+        return data, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    finally:
+        os.close(fd)
+
+
+def _verified_legacy_release(path, original, record):
+    if (not re.fullmatch(r"run-[a-f0-9]{32}\.json", path.name)
+            or record.get("status") != "UNKNOWN"
+            or not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))):
+        return False
+    sidecar = STATE / ("legacy-output-" + path.name[4:])
+    try:
+        data, _ = _read_owned_record(sidecar)
+        evidence = json.loads(data)
+        return (isinstance(evidence, dict) and set(evidence) == {"version", "run", "record_sha256", "evidence"}
+                and evidence["version"] == 1 and evidence["run"] == path.name[4:-5]
+                and evidence["record_sha256"] == hashlib.sha256(original).hexdigest()
+                and isinstance(evidence["evidence"], str)
+                and re.fullmatch("[a-f0-9]{64}", evidence["evidence"]) is not None)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def reconcile_legacy_output(run_id, verify=None):
+    """Preserve a legacy record; require independent provenance and quiescence proof.
+
+    The trusted verifier must authenticate the record digest, root/lock binding,
+    origin and actual quiescence. Prior-session recovery needs independently
+    verified same-host/changed-session evidence, strictly local work, and proof
+    of no relaunch or consumers; it proves interruption, never success. No
+    verifier or CLI flag is provided. Protect the state root from untrusted writes.
+    """
+    if not isinstance(run_id, str) or not re.fullmatch("[a-f0-9]{32}", run_id) or not callable(verify):
+        raise ValueError("Trusted legacy evidence required")
+    fd = os.open(STATE / "heavy.lock", os.O_RDWR | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        home_info = HOME.lstat()
+        state_info = STATE.lstat()
+        lock_info = os.fstat(fd)
+        if (not stat.S_ISDIR(home_info.st_mode) or not stat.S_ISDIR(state_info.st_mode)
+                or home_info.st_uid != os.getuid() or state_info.st_uid != os.getuid()
+                or home_info.st_mode & 0o022 or state_info.st_mode & 0o022
+                or not stat.S_ISREG(lock_info.st_mode) or lock_info.st_nlink != 1
+                or lock_info.st_uid != os.getuid()):
+            raise ValueError("Unverifiable Lab root or lock")
+        binding = MappingProxyType({"root": str(HOME),
+                                    "root_identity": (home_info.st_dev, home_info.st_ino),
+                                    "state_identity": (state_info.st_dev, state_info.st_ino),
+                                    "lock_identity": (lock_info.st_dev, lock_info.st_ino)})
+        path = STATE / ("run-" + run_id + ".json")
+        data, identity = _read_owned_record(path)
+        record = json.loads(data)
+        if (not isinstance(record, dict) or record.get("run") != run_id
+                or record.get("status") != "UNKNOWN"
+                or not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))
+                or type(record.get("pid")) is not int or record["pid"] <= 0
+                or not isinstance(record.get("project"), str) or not record["project"]
+                or not isinstance(record.get("task"), str) or not record["task"]):
+            raise ValueError("Unverifiable legacy output failure")
+        reference = verify(MappingProxyType(record), hashlib.sha256(data).hexdigest(), binding)
+        if not isinstance(reference, str) or not re.fullmatch("[a-f0-9]{64}", reference):
+            raise ValueError("Legacy quiescence is unverified")
+        current, current_identity = _read_owned_record(path)
+        named_lock = (STATE / "heavy.lock").lstat()
+        named_home, named_state = HOME.lstat(), STATE.lstat()
+        if (current != data or current_identity != identity
+                or (named_home.st_dev, named_home.st_ino) != binding["root_identity"]
+                or (named_state.st_dev, named_state.st_ino) != binding["state_identity"]
+                or (named_lock.st_dev, named_lock.st_ino) != binding["lock_identity"]
+                or not stat.S_ISREG(named_lock.st_mode)):
+            raise ValueError("Legacy record changed")
+        sidecar = STATE / ("legacy-output-" + run_id + ".json")
+        payload = {"version": 1, "run": run_id, "record_sha256": hashlib.sha256(data).hexdigest(),
+                   "evidence": reference}
+        try:
+            output = os.open(sidecar, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        except FileExistsError:
+            if _verified_legacy_release(path, data, record):
+                return "RECONCILED"
+            raise ValueError("Unverifiable legacy evidence") from None
+        with os.fdopen(output, "w") as stream:
+            json.dump(payload, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        directory = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+        return "RECONCILED"
+    finally:
+        os.close(fd)
+
+
+def legacy_output_status(run_id):
+    """Read-only, actionable status; no PID or age is interpreted as proof."""
+    if not isinstance(run_id, str) or not re.fullmatch("[a-f0-9]{32}", run_id):
+        raise ValueError("Invalid run ID")
+    path = STATE / ("run-" + run_id + ".json")
+    data, _ = _read_owned_record(path)
+    record = json.loads(data)
+    if not isinstance(record, dict) or record.get("run") != run_id:
+        raise ValueError("Unverifiable run record")
+    if _verified_legacy_release(path, data, record):
+        return {"run": run_id, "status": "RECONCILED"}
+    return {"run": run_id, "status": "BLOCKED",
+            "missing_evidence": "trusted provenance and process-tree quiescence",
+            "retry": "Use trusted host reconciliation when evidence is available; otherwise retain the hold."}
 
 
 def require_closed_transition(path):
@@ -258,7 +382,7 @@ def output_identity(args):
     return sha256(artifact) if artifact.exists() else None
 
 
-def execute(args):
+def execute(args, verify_quiescent=None):
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
@@ -298,20 +422,37 @@ def execute(args):
         save(path, record)
         try:
             result = subprocess.run(command, env=env, pass_fds=(fd,))
-            # A reaped child with invalid output is a known failure.
             record["child_exit_code"] = result.returncode
-            record["status"] = "FAIL"
+            # Leader exit alone does not prove descendants or handoff stopped.
+            record["status"] = "UNKNOWN"
+            output_failure = None
             if args.fingerprint and result.returncode == 0:
                 after = output_identity(args)
                 if not after:
-                    raise ValueError("Expected output is missing")
-                record["sha256"] = after
-                if after != before:
-                    save(cache, {"inputs": args.fingerprint, "sha256": after})
+                    output_failure = "missing"
+                elif after == before:
+                    output_failure = "unchanged"
                 else:
-                    record["unverified"] = True
-                    raise ValueError("Output did not change; separately verify its relationship to the new inputs")
+                    record["sha256"] = after
+            if output_failure:
+                record["output_failure"] = output_failure
+            proof = (verify_quiescent(MappingProxyType(dict(record)), result)
+                     if callable(verify_quiescent) else None)
+            proven = isinstance(proof, str) and re.fullmatch("[a-f0-9]{64}", proof) is not None
+            if not proven:
+                if output_failure:
+                    raise ValueError("Output failed; process-tree quiescence is unverified")
+                return record, result.returncode if result.returncode else 2
+            record["quiescence_evidence"] = proof
+            if output_failure == "missing":
+                record["status"] = "FAIL"
+                raise ValueError("Expected output is missing")
+            if output_failure == "unchanged":
+                record["status"] = "FAIL"
+                raise ValueError("Output did not change; separately verify its relationship to the new inputs")
             record["status"] = "PASS" if result.returncode == 0 else "FAIL"
+            if args.fingerprint and result.returncode == 0:
+                save(cache, {"inputs": args.fingerprint, "sha256": record["sha256"]})
             return record, result.returncode
         finally:
             if record["status"] == "RUNNING":
@@ -416,6 +557,8 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     for name in ("inspect", "discover", "status", "audit", "report", "doctor", "staged"):
         commands.add_parser(name)
+    legacy = commands.add_parser("legacy-output-status")
+    legacy.add_argument("--run", required=True)
     resource = commands.add_parser("resource")
     resource.add_argument("event", choices=("create", "join", "leave", "transfer", "retain",
                                             "pending", "cleaned"))
@@ -450,6 +593,8 @@ def main():
     if args.action == "cleanup":
         result = cleanup(args.run, args.apply)
         return result, int(result["status"] == "CLEANUP_PENDING")
+    if args.action == "legacy-output-status":
+        return legacy_output_status(args.run), 0
     if args.action == "audit":
         return audit(), 0
     if args.action == "staged":
