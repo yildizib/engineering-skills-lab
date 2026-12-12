@@ -53,13 +53,18 @@ class Installation(unittest.TestCase):
         for agent in agents:
             args.extend(["--agent", agent])
         result = subprocess.run(args, cwd=self.neighbor, capture_output=True, text=True,
-                                env=dict(os.environ, HOME=str(self.home)))
+                                 env=dict(os.environ, HOME=str(self.home),
+                                          ENGINEERING_SKILLS_LAB_HOME=str(self.home / ".engineering-skills-lab")))
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stderr
 
     def test_all_portable(self):
         self.install()
         self.source.rename(self.base / "moved")
+        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        doctor = subprocess.check_output([guard, "doctor"], cwd=self.project,
+                                         env=dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1])))
+        self.assertEqual(json.loads(doctor)["api"], 1)
         for root in [".agents", ".claude"]:
             skills = self.project / root / "skills"
             self.assertEqual({p.name for p in skills.iterdir()}, ROLES)
@@ -88,7 +93,9 @@ class Installation(unittest.TestCase):
         src.write_text(src.read_text() + "\nGüncellenen rol.\n")
         self.install("codex")
         self.assertEqual((self.project / ".agents/skills/tester/SKILL.md").read_bytes(), src.read_bytes())
-        self.assertEqual(snapshot(self.home), {})
+        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        self.assertTrue(guard.is_file())
+        self.assertEqual(len(list(guard.resolve().parent.glob("*.py"))), 1)
         self.assertEqual(snapshot(self.neighbor), {})
 
     def test_select_multiple(self):
@@ -102,13 +109,14 @@ class Installation(unittest.TestCase):
     def test_local_tool_files_stay_out_of_git(self):
         subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
         ignore = self.project / ".gitignore"
-        previous = b"custom.tmp\r\n/.serena/\r\n!/.serena/"
+        previous = b"custom.tmp\r\n!shared.txt"
         ignore.write_bytes(previous)
         self.install("codex")
         result = ignore.read_bytes()
         self.assertTrue(result.startswith(previous + b"\r\n"))
         self.assertNotIn(b"\n", result.replace(b"\r\n", b""))
-        for relative in (".rk/cache/index", ".serena/cache/index", ".beads/embeddeddolt/data",
+        for relative in (".rk/cache/index", ".rtk/data", ".engineering-skills-lab/log",
+                         ".serena/cache/index", ".beads/embeddeddolt/data",
                          ".beads.gate.lock", ".codex/config.toml", ".opencode/cache/index",
                          ".claude/settings.local.json", ".agents/local/cache", "docs/tasks.md", "custom.tmp"):
             path = self.project / relative
@@ -118,11 +126,46 @@ class Installation(unittest.TestCase):
         tracked = subprocess.check_output(["git", "ls-files"], cwd=self.project, text=True).splitlines()
         self.assertIn("docs/tasks.md", tracked)
         self.assertIn(".gitignore", tracked)
-        local_paths = (".rk/", ".beads", ".serena/", ".agents/", ".codex/",
+        local_paths = (".rk/", ".rtk/", ".engineering-skills-lab/", ".beads", ".serena/", ".agents/", ".codex/",
                        ".opencode/", ".claude/", ".engineering-skills-lab.json")
         self.assertFalse(any(p.startswith(local_paths) or p == "custom.tmp" for p in tracked))
         self.install("codex")
         self.assertEqual(result, ignore.read_bytes())
+
+    def test_shared_rules_not_hidden(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+        ignore = self.project / ".gitignore"
+        ignore.write_text("/.serena/\n!/.serena/\n")
+        shared = self.project / ".claude/team.md"
+        shared.parent.mkdir()
+        shared.write_text("team")
+        subprocess.run(["git", "add", ".claude/team.md"], cwd=self.project, check=True)
+        warning = self.install("claude-code")
+        self.assertIn(".serena", warning)
+        self.assertIn(".claude", warning)
+        self.assertNotIn("/.claude/", ignore.read_text().splitlines())
+        self.assertEqual(ignore.read_text().count("/.serena/"), 2)
+        subprocess.run(["git", "check-ignore", "-q", ".claude/skills/qa/SKILL.md"],
+                       cwd=self.project, check=True)
+
+    def test_explicit_shared_role_blocks_install_before_writes(self):
+        (self.project / ".gitignore").write_text("!/.agents/skills/**\n")
+        before = snapshot(self.project)
+        self.assertIn("istisnasıyla", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_guard_upgrade_keeps_old_version_and_protects_edited_runtime(self):
+        self.install("codex")
+        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        previous = guard.resolve()
+        helper = self.source / "scripts/resource_guard.py"
+        helper.write_text(helper.read_text() + "\n# revision\n")
+        self.install("codex")
+        self.assertNotEqual(guard.resolve(), previous)
+        self.assertTrue(previous.is_file())
+        guard.write_text("local changes")
+        self.install("codex", ok=False)
+        self.assertEqual(guard.read_text(), "local changes")
 
     def test_gitignore_symlink_blocks_install(self):
         other = self.neighbor / "ignore"

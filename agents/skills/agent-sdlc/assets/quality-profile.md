@@ -50,6 +50,12 @@ Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygu
 
 ## Test ortamları ve kanıt sınırları
 
+- Mantıksal SDK/araç sürümleri, paylaşım kapsamı, güven sınırı ve izolasyon gerekçesi:
+- Kaynak profili, tepe alan tahmini, disk ve paralellik sınırları, Guard API/erişim:
+- Hedefli derleme, Review sonrası tam build, platform/flavor, artifact saklama ve geçerlilik:
+- CI tetikleyicileri, ön onay, sadece CI'da ölçülebilen kriterler ve Tester final:
+- Kalıcı kanıt konumu, yerel veri/ignore kontrolü ve kapanış sorumlusu (özel yolları paylaşma):
+
 - Kullanılabilir bağımsız test ortamı, veriler ve yeniden çalıştırma yöntemi:
 - Simülasyon ile gerçek ortam kanıtının sınırı:
 - Bilinen ortam/araç eksikleri, sorumlu ve bekleyen karar:

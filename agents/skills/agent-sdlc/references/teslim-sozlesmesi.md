@@ -8,7 +8,7 @@ role: developer
 status: Entegrasyona hazır
 commit: "139f5a6f97f956f533b28ef4b31042bfb629c606"  # örnek tam Git kimliği
 branch: feature/F-012-T3
-worktree: /path/to/worktree
+worktree: worktrees/clone-id/task-id
 criteria: [K1, K2]
 checks:
   - name: unit
@@ -29,13 +29,15 @@ summary: "Kaynak teslimi birleştirilebilir; entegrasyon doğrulaması bekliyor.
 - `checks`: ilgili kontrol/kriter, sonucu (PASS, FAIL, UNKNOWN, PENDING veya N/A), çalıştırılan komut/rapor/ortam ve kanıt. PENDING yalnızca henüz yapılmayan iş; UNKNOWN yetersiz kanıt; N/A gerçekten uygulanmayan kontrol ve gerekçesi. Zorunlu başarısız veya eksik kontrolü PASS/N/A yapma.
 - `blockers`, `pending`, `findings`: açık engel, kalan bağımlılık ve bulguları ayır. Bulgu için kriter/kontrol, etki, kanıt ve gerekli sorumlu; önerileri engelleyicilerden ayır. Yoksa boş liste. Raporun kapsamını `summary` içinde belirt.
 
+- Kalıcı `worktree` yolunu Lab köküne göreli (ana kopya için proje köküne göreli) kaydet; tam yolu yalnız yerel atamada çöz. Kaynak devirlerini ve açık temizliği özette bildir. Aday SHA, kanıt kayıt revizyonu ve merge SHA ayrı tutulur.
+
 ## Role özgü kanıtlar
 
 | Rol | Gerekli ek bilgi |
 |---|---|
 | Mimar | Plan/ADR bağlantısı, bağımlılıklar, karar gerekçesi; aday incelemesinde commit ve uyum görüşü (uyumlu/sapma var/kanıt yetersiz). |
 | Developer | Değişiklik referansı, yerel test/derleme sonuçları ve seçim gerekçesi; kapsam payı/paydasını ve yüzdeyi, bekleyen entegrasyon kontrollerini ver. |
-| Reviewer | Engelleyiciler/öneriler, dosya konumu ve etki, kontrol kanıtları, aynı commit için Mimar görüşü, varsa regresyon testi adı ve sonucu. |
+| Reviewer | Engelleyiciler/öneriler, dosya konumu ve etki, kontrol kanıtları, aynı commit için mimari değerlendirme ve [risk gerektiriyorsa Mimar görüşü](kalite-gecisleri.md), varsa regresyon testi adı ve sonucu. |
 | Tester | Her kriter için beklenen/gözlenen sonuç, ortam/sürüm, aday girdilerinin doğrulaması ve senaryo kanıtı. Yalnız CI’da ölçülecek kriter için geçici PENDING ve beklenen iş, kapanışta her kriter için PASS/FAIL/UNKNOWN; CI öncesi onayın zamanını ve CI’dan gelen kanıtta ilgili işin çalıştırma bağlantısını belirt. Önceki kanıt kullanılırsa geçerlilik gerekçesini yaz. |
 | QA | Feature/fix veya sürüm kapsamı, aday kimliği, ilgili rapor/CI bağlantıları, kanıt boşluğu ve kalan riskler; checks içinde `name: qa-quality` satırında sonuç PASS/FAIL/UNKNOWN. |
 

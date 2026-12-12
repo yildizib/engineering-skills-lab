@@ -29,9 +29,32 @@ Yeni projeye rolleri ve [ortak araç rehberini](agents/skills/agent-sdlc/referen
 
 Proje kurulumu rehberi dağıtır. Serena, Context Mode, RTK, Beads, Basic Memory ve ccusage kullanıcı ortamından sağlanır. Yeni oturumda agent-sdlc ilk planlama sırasında erişimi kontrol eder ve uzmanlara çalışma diziniyle birlikte ilgili aracı bildirir.
 
-Kurulum ve güncelleme, hedef projenin mevcut `.gitignore` kurallarını koruyarak `/.rk/`, `/.serena/`, `/.beads/`, `/.beads.gate.lock*`, `/.agents/`, `/.codex/`, `/.opencode/`, `/.claude/` ve `/.engineering-skills-lab.json` yollarını ekler. Bu dosyayı projeyle paylaş. Önceden Git takibine girmiş yerel dosyalar ve özel önbellek yolları için ortak araç rehberindeki paylaşım kontrolünü uygula.
+Kurucu `.gitignore` içinde `.rk`, `.rtk`, `.serena`, `.beads`, `.beads.gate.lock*`, `.agents`, `.codex`, `.opencode`, `.claude`, `.engineering-skills-lab` ve `.engineering-skills-lab.json` yerel yollarını korur. Paylaşılan istemci klasörlerinde kapsamı daraltır; paylaşım çakışmalarını bildirir. Mevcut takip, özel cache, teknoloji ve Docker kuralları için [Git hijyeni](agents/skills/agent-sdlc/references/git-hijyeni.md) kontrolünü uygula.
 
-**Teslim sırası:** Product Owner + Mimar → Developer → Reviewer → Tester → zorunlu CI (tanımlıysa) → QA → Product Owner son kabulü. Bağımsız geliştirme görevleri paralel ilerleyebilir. Tester, doğrulanmış adayda CI öncesi kriterleri onaylar. Yalnız CI’da ölçülebilen kriterleri aynı commit’in iş sonuçlarıyla kapatır. QA ve son kabul tüm zorunlu kriterlerin kanıtını bekler.
+**[Teslim sırası](agents/skills/agent-sdlc/references/kalite-gecisleri.md):** PO + Mimar → Developer hedefli kontroller → entegrasyon ve sabit aday → Reviewer (risk varsa Mimar) → tam build veya geçerli çıktı → bağımsız Tester ön onayı → zorunlu CI → Tester final → QA → son kabul → yetkili teslim → [kaynak kapanışı](agents/skills/agent-sdlc/references/kapanis-temizlik.md). Paralel geliştirme mümkün; sonraki aşama için erken ajan, ortam veya işlem başlatılmaz.
+
+### Resource Guard (macOS / Linux, Python 3.9+)
+
+Kurucu, seçilen projenin **dışına**, kullanıcı başına bir kez çalıştırılabilir yardımcı kurar. Tüm istemcilerde aynı güvenilir `ENGINEERING_SKILLS_LAB_HOME` mutlak dizinini kullan (varsayılan `~/.engineering-skills-lab`, üst dizin mevcut olmalı). PATH değiştirilmez. `bin/resource-guard` içerik özetli `runtime/v1-*.py` sürümüne atomik olarak işaret eder. Eski sürümü çalışan görevler bitene kadar koru. Önceki sürümden geçişte aynı kurucuyu seçilen istemcilerle yeniden çalıştır; eski cache ve worktree'ler otomatik sahiplenilmez.
+
+```sh
+G="${ENGINEERING_SKILLS_LAB_HOME:-$HOME/.engineering-skills-lab}/bin/resource-guard"
+"$G" doctor
+"$G" discover
+"$G" inspect
+"$G" preflight --peak-gib 6
+"$G" run --task F-012/T3 --peak-gib 6 --scratch -- ./gradlew assembleDebug
+"$G" status
+"$G" report
+```
+
+`audit` mevcut ağaçta olası yerel çıktıların ayrılmış baytlarını ve Git durum özetini tarar; isim eşleşmesi silme önerisi değildir. `status` kullanıcı genelinde açık kayıtları, `report` clone özetini gösterir. `run` komut çıktısını geçirir, son satıra JSON yazar. Çakışmada çalıştırmadan çıkar. İndirmede `--download`, ek disk için `--volume /mevcut/yol` kullan. `config/resources.json` isteğe bağlı: `{"min_free_gib": 10, "min_free_percent": 5}`. Tepe ek kullanımını açılmış dosyalar dahil gir. Bu bir ön kontrol ve işbirlikçi kilittir; işletim sistemi kotası değildir.
+
+Yalnız üretim komutlarında `run` seçeneklerine `--artifact göreli/dosya` **veya** `--image yerel:etiket` ile `--fingerprint <64-küçük-hex>` eklenebilir. Parmak izini [aday ve tüm build girdilerinden](agents/skills/agent-sdlc/references/kalite-gecisleri.md) üret; yalnız commit/tag kullanma. Eşleşen girdi ve gerçek dosya SHA-256 / Docker image ID varsa komut **çalışmaz**. Test, CI veya ek yan etkileri bu komuta bağlama. İlk kayıtta değişmeyen çıktı için kimliği ayrıca doğrula. Docker daemon ve native builder davranışı için [Docker rehberine](agents/skills/agent-sdlc/references/docker-yonetimi.md) bak.
+
+`resource create --kind docker --identity <context-ve-değişmez-ID> --task T1 --scope project` ile oluşturduğun kaynağı kaydet. Aynı tür ve kimlikle T2 `join` yapar, T1 `transfer --to <project>:T2` ile devreder. `leave`, `retain`, `pending` ve `cleaned` kayıt işlemleridir; sonuncusu ancak gerçek kaldırma doğrulandıktan sonra kullanılır. Kimlik yerelde özetlenir. Tekrar oluşturulan kaynağa yeni nesil kimliği ver.
+
+`cleanup --run <run-id> --dry-run` sonrası aynı komutta `--apply` yalnız Guard'ın oluşturduğu, aynı clone'a ait, tamamlanmış boş TMP dizinini kaldırır. Dolu dizinler, API dışı süreçler, Git ve Docker temizliği [rol sözleşmesi](agents/skills/agent-sdlc/references/kaynak-yonetimi.md) ile yönetilir. Guard dışındaki komutları veya harici CI'ı engelleyen bir sistem kancası kurulmaz.
 
 Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, bağımsız davranış testlerinin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. QA kalite kanıtlarının yeterliliğini, regresyon risklerini ve sürüm hazırlığını değerlendirir; her alt görev için değil, feature/fix ve planlanmış sürüm düzeyinde çalışır. Ana ajan bu işleri devralmaz. Tester’ın kanıtlarını, Reviewer’ın mimari görüş içeren raporunu ve QA’nın değerlendirmesini kullanarak son kabul kararını verir. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Uzman roller programlama dili ve teknoloji yığınından bağımsızdır.
 

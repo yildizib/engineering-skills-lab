@@ -1,0 +1,208 @@
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import resource_guard as guard
+
+
+class Resources(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.home = self.root / "lab"
+        self.project = self.root / "project"
+        self.project.mkdir()
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.project)
+        for replacement in (
+            patch.object(guard, "HOME", self.home),
+            patch.object(guard, "STATE", self.home / "state"),
+            patch.object(tempfile, "tempdir", str(self.root)),
+            patch.dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(self.home)),
+        ):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+        self.capacity = patch.object(shutil, "disk_usage")
+        self.usage = self.capacity.start()
+        self.addCleanup(self.capacity.stop)
+        self.disk(100)
+
+    def disk(self, free):
+        self.usage.return_value = argparse.Namespace(total=400 * guard.GIB, free=free * guard.GIB)
+
+    def run_job(self, code, **options):
+        args = dict(command=[sys.executable, "-c", code], task="F-02/T1", scratch=False,
+                    volume=[], peak_gib=2, artifact=None, image=None, fingerprint=None, download=False)
+        return guard.execute(argparse.Namespace(**{**args, **options}))
+
+    def test_capacity_guards_before_execution_and_deduplicates_volumes(self):
+        self.disk(21)
+        result, code = self.run_job("open('executed', 'w')")
+        self.assertEqual(code, 2)
+        self.assertFalse(Path("executed").exists())
+        self.assertEqual(len(result["volumes"]), 1)
+        self.disk(24)
+        self.assertTrue(guard.preflight(2, [self.root])["allowed"])
+        self.assertFalse(guard.preflight(2, [], download=True)["allowed"])
+        self.disk(9)
+        self.assertFalse(guard.preflight(0, [])["allowed"])
+
+    def test_invalid_limits_and_negative_peak(self):
+        config = self.home / "config"
+        config.mkdir(parents=True)
+        (config / "resources.json").write_text('{"min_free_percent":-1}')
+        with self.assertRaises(ValueError):
+            guard.preflight(1, [])
+        with self.assertRaises(ValueError):
+            self.run_job("pass", peak_gib=-1)
+
+    def test_other_session_cannot_start_until_owner_exits(self):
+        command = [sys.executable, guard.__file__, "run", "--task", "other", "--peak-gib", "1",
+                   "--", sys.executable, "-c", "open('executed', 'w')"]
+        with guard.reservation():
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertIn("aktif", result.stderr)
+            self.assertFalse(Path("executed").exists())
+        self.assertEqual(self.run_job("pass")[1], 0)
+
+    def test_reuse_requires_matching_inputs_and_checksum(self):
+        options = dict(artifact=Path("app"), fingerprint="a" * 64)
+        build = "open('app','w').write('image')"
+        self.assertEqual(self.run_job(build, **options)[1], 0)
+        self.assertTrue(self.run_job("raise Exception()", **options)[0]["reused"])
+        Path("app").write_text("corrupt")
+        self.assertEqual(self.run_job(build, **options)[1], 0)
+        self.assertEqual(Path("app").read_text(), "image")
+        options["fingerprint"] = "b" * 64
+        with self.assertRaises(ValueError):
+            self.run_job("pass", **options)
+        self.assertEqual(self.run_job("exit(7)", **options)[1], 7)
+
+    def test_cleanup_protects_data_and_other_projects(self):
+        result, _ = self.run_job("import os; open(os.environ['TMPDIR']+'/.env','w')", scratch=True)
+        scratch = Path(result["scratch"])
+        run_id = result["run"]
+        self.assertEqual(guard.cleanup(run_id, True)["status"], "CLEANUP_PENDING")
+        self.assertTrue((scratch / ".env").exists())
+        (scratch / ".env").unlink()
+        os.chdir(self.root)
+        with self.assertRaises(ValueError):
+            guard.cleanup(run_id, True)
+        os.chdir(self.project)
+        self.assertEqual(guard.cleanup(run_id, False)["status"], "WOULD_REMOVE")
+        self.assertTrue(scratch.exists())
+        self.assertEqual(guard.cleanup(run_id, True)["status"], "CLEANED")
+        self.assertFalse(scratch.exists())
+        self.assertEqual(guard.cleanup(run_id, True)["status"], "CLEANED")
+
+    def test_symlink_or_unfinished_record_blocks_cleanup(self):
+        result, _ = self.run_job("exit(1)", scratch=True)
+        scratch = Path(result["scratch"])
+        scratch.rmdir()
+        scratch.symlink_to(self.project)
+        with self.assertRaises(ValueError):
+            guard.cleanup(result["run"], True)
+        self.assertTrue(self.project.is_dir())
+        path = guard.STATE / f"run-{result['run']}.json"
+        path.write_text(json.dumps(dict(result, status="RUNNING")))
+        with self.assertRaises(ValueError):
+            guard.cleanup(result["run"], True)
+
+    def test_discovery_does_not_run_sdk(self):
+        tool = self.root / "flutter"
+        tool.write_text("#!/bin/sh\ntouch started\n")
+        tool.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(self.root)), patch.object(sys, "argv", ["guard", "discover"]):
+            self.assertEqual(guard.main()[0]["flutter"], str(tool))
+        self.assertFalse(Path("started").exists())
+
+    def cli(self, *args):
+        with patch.object(sys, "argv", ["resource-guard", *args]):
+            return guard.main()
+
+    def test_shared_ownership_requires_consumer_acceptance(self):
+        def event(action, task, *extra):
+            return self.cli("resource", action, "--task", task, "--identity", "context/image@id",
+                            "--kind", "docker", *extra)[0]
+        event("create", "T1", "--scope", "project")
+        recipient = guard.project_id() + ":T2"
+        with self.assertRaises(ValueError):
+            event("transfer", "T1", "--to", recipient)
+        event("join", "T2")
+        with self.assertRaises(ValueError):
+            event("cleaned", "T1")
+        event("transfer", "T1", "--to", recipient)
+        with self.assertRaises(ValueError):
+            event("cleaned", "T1")
+        event("pending", "T2")
+        self.assertEqual(self.cli("report")[0]["resources"][0]["status"], "CLEANUP_PENDING")
+        event("cleaned", "T2")
+        self.assertEqual(self.cli("status")[0]["resources"], [])
+
+    def test_docker_reuse_verifies_native_id(self):
+        docker = self.root / "docker"
+        docker.write_text("#!/bin/sh\nif test -f image-id; then cat image-id; "
+                          "else echo 'No such image' >&2; exit 1; fi\n")
+        docker.chmod(0o700)
+        cmd = ["run", "--task", "F1", "--peak-gib", "1", "--image", "lab:test",
+               "--fingerprint", "d" * 64, "--", sys.executable, "-c"]
+        with patch.dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"]):
+            self.cli(*cmd, "open('image-id','w').write('sha256:'+'a'*64)")
+            self.assertTrue(self.cli(*cmd, "exit(8)")[0]["reused"])
+            Path("image-id").write_text("sha256:" + "b" * 64)
+            self.assertEqual(self.cli(*cmd, "exit(8)")[1], 8)
+
+    def test_audit_counts_tracked_candidates_without_removing_sources(self):
+        subprocess.run(["git", "init", "-q"], check=True)
+        fixture = Path("app/test/coverage/example.dart")
+        fixture.parent.mkdir(parents=True)
+        fixture.write_text("source")
+        subprocess.run(["git", "add", "-f", str(fixture)], check=True)
+        Path("build").symlink_to(self.root)
+        result, _ = self.cli("audit")
+        self.assertEqual(result["tracked_candidates"], 1)
+        self.assertEqual(result["worktrees"], 1)
+        self.assertNotIn("build", result["local_bytes"])
+        self.assertEqual(fixture.read_text(), "source")
+
+    def test_cli_preflight_and_scratch_cleanup(self):
+        self.assertEqual(self.cli("doctor")[0]["api"], 1)
+        self.assertTrue(self.cli("inspect")[0]["allowed"])
+        self.assertEqual(self.cli("preflight", "--peak-gib", "9999")[1], 2)
+        result, code = self.cli("run", "--task", "T1", "--peak-gib", "1", "--scratch", "--",
+                                sys.executable, "-c", "import os; assert os.environ['TMPDIR']")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.cli("status")[0]["runs"]), 1)
+        self.assertEqual(self.cli("cleanup", "--run", result["run"], "--apply")[1], 0)
+        self.assertEqual(self.cli("status")[0]["runs"], [])
+
+    def test_staged_checks_index_even_from_subdirectory(self):
+        subprocess.run(["git", "init", "-q"], check=True)
+        cache = Path(".rtk/cache")
+        cache.parent.mkdir()
+        cache.touch()
+        binary = Path("generated file")
+        binary.write_bytes(b"x" * 5_000_001)
+        subprocess.run(["git", "add", "-f", str(binary), str(cache)], check=True)
+        binary.write_text("small working copy")
+        os.chdir(cache.parent)
+        findings, code = self.cli("staged")
+        self.assertEqual(code, 1)
+        self.assertEqual({f["action"] for f in findings}, {"local", "review"})
+        self.assertIn(5_000_001, {f["bytes"] for f in findings})
+
+    def test_nonexistent_volume_and_unsafe_scratch_are_blocked(self):
+        with self.assertRaises(ValueError):
+            guard.preflight(1, [self.root / "unmounted"])
+        (self.root / "engineering-skills-lab").symlink_to(self.project)
+        with self.assertRaises(ValueError):
+            self.run_job("open('started','w')", scratch=True)
+        self.assertFalse(Path("started").exists())

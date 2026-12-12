@@ -36,7 +36,7 @@ Kabul edilen commit veya sabit sürüm kimliği:
 
 Bu sürümde kriter sonuçları (her kriterin kimliği ve sonucu):
 
-Reviewer raporu bağlantısı ve Mimarın bu sürüme ilişkin uygunluk görüşü:
+Reviewer raporu, mimari risk gerekçesi ve gerektiğinde Mimarın bu sürüme ilişkin görüşü:
 
 Tester raporu, CI öncesi onay zamanı ve her kriterin son sonucu:
 
@@ -45,3 +45,11 @@ QA raporu bağlantısı, aday commit’i, kalite sonucu ve açık riskler:
 Zorunlu CI sonucu, çalıştırma bağlantısı ve commit (CI tanımsızsa gerekçe, erken tetiklendiyse gerçekleşen sıra):
 
 Ana ajanın kararı, gerekçesi ve kapanış durumu:
+
+## Kanıt ve operasyonel kapanış
+
+- Kanıt revizyonu, artifact kimliği/checksum, build girdileri ve doğrulama:
+- PR, hedef, head SHA, merge yöntemi ve SHA, issue sonucu (uygulanmıyorsa gerekçe):
+- Korunan rapor ve bağlı dosyaların erişim kontrolü:
+- Kaynak kimliği, sahibi, sonuç, gerekçe/devralan, doğrulama:
+- Kurulum, yeniden kullanım, kaldırma, ölçülen boş alan farkı ve bekleyen temizlik:
