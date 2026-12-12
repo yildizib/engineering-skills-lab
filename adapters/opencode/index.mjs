@@ -86,7 +86,17 @@ export default {
       registrations.push(await context.tool.hook("execute.after", adapter.after));
       activeAdapter = adapter;
     } catch (error) {
-      for (const registration of registrations.reverse()) await registration.dispose();
+      const cleanupErrors = [];
+      for (const registration of registrations.reverse()) {
+        try {
+          await registration.dispose();
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError);
+        }
+      }
+      if (cleanupErrors.length) {
+        throw new AggregateError([error, ...cleanupErrors], "Hook registration and cleanup failed");
+      }
       throw error;
     }
     return async () => {

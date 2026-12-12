@@ -104,3 +104,43 @@ test("V2 hooks register and dispose without client config", async () => {
   assert.equal(disposed, 3);
   assert.deepEqual(observationSnapshot(), []);
 });
+
+test("partial hook registration failure removes earlier hooks and propagates the original error", async () => {
+  const hooks = new Map();
+  const calls = [];
+  const failure = new Error("fixture registration failure");
+  const event = { effect: "ask", action: "unchanged" };
+  const hook = async (name, callback) => {
+    calls.push(`register:${name}`);
+    if (name === "execute.after") throw failure;
+    hooks.set(name, callback);
+    return { dispose: async () => { calls.push(`dispose:${name}`); hooks.delete(name); } };
+  };
+  await assert.rejects(plugin.setup({ permission: { hook }, tool: { hook } }), (error) => error === failure);
+  assert.deepEqual(calls, ["register:evaluate", "register:execute.before", "register:execute.after",
+    "dispose:execute.before", "dispose:evaluate"]);
+  assert.equal(hooks.size, 0);
+  assert.deepEqual(event, { effect: "ask", action: "unchanged" });
+  assert.deepEqual(observationSnapshot(), []);
+});
+
+test("failed disposal still attempts all cleanup and reports both errors", async () => {
+  const hooks = new Map();
+  const disposed = [];
+  const failure = new Error("fixture registration failure");
+  const cleanupFailure = new Error("fixture disposal failure");
+  const hook = async (name, callback) => {
+    if (name === "execute.after") throw failure;
+    hooks.set(name, callback);
+    return { dispose: async () => {
+      disposed.push(name);
+      if (name === "execute.before") throw cleanupFailure;
+      hooks.delete(name);
+    } };
+  };
+  await assert.rejects(plugin.setup({ permission: { hook }, tool: { hook } }), (error) =>
+    error instanceof AggregateError && error.errors[0] === failure && error.errors[1] === cleanupFailure);
+  assert.deepEqual(disposed, ["execute.before", "evaluate"]);
+  assert.deepEqual([...hooks.keys()], ["execute.before"]);
+  assert.deepEqual(observationSnapshot(), []);
+});
