@@ -113,6 +113,12 @@ def reserve(kind, requirements, verify):
         raise
 
 
+def reconcile(identifier, verify=None):
+    """Owner transition for a capacity record with independent quiescence proof."""
+    from scripts import guard_recovery
+    return guard_recovery._owner_reconcile("capacity", identifier, verify)
+
+
 def finish(lease, verify_quiescent=None):
     """Close only after verified quiescence; unknown ownership remains retained."""
     if lease.owner != os.getpid() or lease.fd < 0:

@@ -43,6 +43,12 @@ def check_unresolved_runs():
             raise ValueError("An unfinished or unverifiable run requires reconciliation")
 
 
+def reconcile_run(run_id, verify=None):
+    """Owner transition for a v1 run, requiring independently verified evidence."""
+    from scripts import guard_recovery
+    return guard_recovery._owner_reconcile("run", run_id, verify)
+
+
 def require_verified_transition():
     """No trusted source yet proves older launchers cannot bypass records."""
     raise ValueError("Launcher transition is not verified")

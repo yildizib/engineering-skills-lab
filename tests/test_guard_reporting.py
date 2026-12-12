@@ -5,13 +5,22 @@ import unittest
 from unittest.mock import patch
 
 from scripts import guard_reporting as reporting
+from scripts import resource_guard as v1
 
 
 class ReportingTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        home = Path(self.temp.name).resolve()
+        self.root = home / "decision-logs"
+        self.root.mkdir(mode=0o700)
+        p = patch.object(v1, "HOME", home)
+        p.start()
+        self.addCleanup(p.stop)
+        transition = patch.object(v1, "require_verified_transition")
+        transition.start()
+        self.addCleanup(transition.stop)
 
     def test_redacted_summary_and_unknown_vs_measured(self):
         self.assertTrue(reporting.record(self.root, "DENY", "disk"))
@@ -61,6 +70,35 @@ class ReportingTests(unittest.TestCase):
         reporting.record(self.root, "DENY", "disk")
         with self.assertRaisesRegex(ValueError, "Future"):
             reporting.rotate(self.root, verify=lambda root: True, now=1)
+
+    def test_root_and_forged_log_are_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "root"):
+            reporting.record(self.root.parent, "DENY", "disk")
+        self.root.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "private"):
+            reporting.record(self.root, "DENY", "disk")
+        self.root.chmod(0o700)
+        fake = self.root / ("decision-" + "a" * 32 + ".json")
+        fake.write_text('{"acceptance":"must be preserved"}')
+        with self.assertRaisesRegex(ValueError, "Invalid decision"):
+            reporting.rotate(self.root, verify=lambda root: True)
+        self.assertTrue(fake.exists())
+
+    def test_rotation_requires_launcher_transition(self):
+        reporting.record(self.root, "DENY", "disk")
+        with patch.object(v1, "require_verified_transition", side_effect=ValueError("transition")):
+            with self.assertRaisesRegex(ValueError, "transition"):
+                reporting.rotate(self.root, verify=lambda root: True)
+        self.assertEqual(len(list(self.root.glob("decision-*.json"))), 1)
+
+    def test_symlinked_log_root_is_rejected(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        self.root.rmdir()
+        self.root.symlink_to(other, target_is_directory=True)
+        with self.assertRaises(OSError):
+            reporting.record(self.root, "DENY", "disk")
+        self.assertEqual(list(other.iterdir()), [])
 
 
 if __name__ == "__main__":

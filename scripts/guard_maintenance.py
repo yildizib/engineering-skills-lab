@@ -90,6 +90,7 @@ def preview(run, verify=None):
 def apply(candidate, verify=None):
     if not isinstance(candidate, Preview):
         raise ValueError("A prior preview is required")
+    v1.require_verified_transition()
     with v1.reservation():
         current, parent, record = _inspect(candidate.run, verify)
         if current is None:

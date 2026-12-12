@@ -189,10 +189,13 @@ class AgentSlots:
         with sqlite3.connect(self.database, timeout=30, isolation_level=None) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT project, tree, status FROM slots WHERE id=?", (identifier,)).fetchone()
-            if (row is None or row[2] == "CLOSED"
+            if (row is None or (row[2] == "CLOSED" and status != "CLOSED")
                     or (status == "ACTIVE" and row[2] != "RESERVED")
                     or verify(identifier, row, status) is not True):
                 db.rollback()
                 raise ValueError("Unverified slot transition")
+            if row[2] == "CLOSED":
+                db.commit()
+                return
             db.execute("UPDATE slots SET status=? WHERE id=?", (status, identifier))
             db.commit()

@@ -45,6 +45,12 @@ def check_open_runs():
     v1.check_unresolved_runs()
 
 
+def reconcile_run(request_key, verify=None):
+    """Owner transition for a v2 run without changing its transfer ledger."""
+    from scripts import guard_recovery
+    return guard_recovery._owner_reconcile("v2-run", request_key, verify)
+
+
 def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         verify_request=None, verify_user_approval=None, verify_quiescent=None, timeout=None,
         verify_no_handoff=None):

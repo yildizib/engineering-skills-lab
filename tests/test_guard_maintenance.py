@@ -16,6 +16,7 @@ class MaintenanceTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         for item in (patch.object(v1, "HOME", self.root / "home"),
                      patch.object(v1, "STATE", self.root / "home" / "state"),
+                     patch.object(v1, "require_verified_transition"),
                      patch.object(tempfile, "tempdir", str(self.root))):
             item.start()
             self.addCleanup(item.stop)
@@ -39,6 +40,13 @@ class MaintenanceTests(unittest.TestCase):
         self.assertFalse(self.scratch.exists())
         self.assertTrue(json.loads(self.path.read_text())["cleaned"])
         self.assertEqual(maintenance.apply(candidate, self.verify), "CLEANED")
+
+    def test_apply_requires_launcher_transition(self):
+        candidate = maintenance.preview(self.run, self.verify)
+        with patch.object(v1, "require_verified_transition", side_effect=ValueError("transition")):
+            with self.assertRaisesRegex(ValueError, "transition"):
+                maintenance.apply(candidate, self.verify)
+        self.assertTrue(self.scratch.exists())
 
     def test_unverified_retention_and_nonempty_are_preserved(self):
         with self.assertRaisesRegex(ValueError, "unverified"):
