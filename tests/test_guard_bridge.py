@@ -1,5 +1,6 @@
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,9 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import guard_bridge as bridge
 import guard_contract as contract
+from scripts import guard_bridge as host_bridge
+from scripts import guard_contract as shared_contract
+from scripts import guard_governance as governance
 
 
 def sample():
@@ -85,6 +89,79 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual([reply["reason"] for reply in replies],
                          ["unverified_identity", "invalid_request"])
         self.assertEqual(result.stderr, b"")
+
+    def test_fixed_injected_host_path_and_combined_denial(self):
+        data = {**sample(), "path": "direct", "operation": "targeted_check"}
+        effect = governance.Effect("targeted_check", "package")
+        invocation = governance.Invocation("project", "tree", "developer", "Developer",
+                                           "candidate", "inputs", "direct", "allow",
+                                           (effect,), False)
+        binding = host_bridge.HostBinding(
+            invocation, verify_binding=lambda frame, value: True,
+            verify_invocation=lambda value: True, verify_authority=lambda context: True)
+        result = host_bridge.evaluate(frame(data), host_resolver=lambda frame: binding)
+        self.assertEqual((result["decision"], result["reason"]), ("ALLOW", "verified_invocation"))
+        self.assertEqual((result["capability_status"], result["observed_native_effect"]),
+                         ("UNKNOWN", "not_observed"))
+        extra = governance.Effect("product_record", "product")
+        denied = replace(binding, invocation=replace(invocation, effects=(effect, extra)))
+        result = host_bridge.evaluate(frame(data), host_resolver=lambda frame: denied)
+        self.assertEqual((result["decision"], result["reason"]), ("DENY", "wrong_role"))
+        self.assertIs(governance.guard_contract, shared_contract)
+        self.assertIs(host_bridge.guard_contract, shared_contract)
+
+    def test_binding_route_target_staleness_and_failures_deny(self):
+        data = {**sample(), "path": "direct", "operation": "targeted_check"}
+        invocation = governance.Invocation(
+            "project", "tree", "developer", "Developer", "candidate", "inputs", "direct",
+            "allow", (governance.Effect("targeted_check", "package"),), False)
+        binding = host_bridge.HostBinding(
+            invocation, verify_binding=lambda *args: True,
+            verify_invocation=lambda *args: True, verify_authority=lambda *args: True)
+        for changed in (replace(invocation, route="mcp"),
+                        replace(invocation, effects=(governance.Effect("targeted_check", "other"),))):
+            result = host_bridge.evaluate(frame(data), host_resolver=lambda frame: replace(binding, invocation=changed))
+            self.assertEqual(result["reason"], "unverified_binding")
+        stale = replace(binding, verify_binding=lambda *args: False)
+        self.assertEqual(host_bridge.evaluate(frame(data), host_resolver=lambda frame: stale)["reason"],
+                         "unverified_binding")
+        def failed(frame):
+            raise RuntimeError("private detail")
+        self.assertEqual(host_bridge.evaluate(frame(data), host_resolver=failed)["reason"],
+                         "evaluator_failure")
+        self.assertEqual(host_bridge.evaluate(frame(data), host_resolver=lambda frame: {})["decision"], "DENY")
+
+    def test_native_denial_and_invalid_frame_never_call_resolver(self):
+        def forbidden(frame):
+            self.fail("Resolver must not be called")
+        data = {**sample(), "native_permission": "deny"}
+        self.assertEqual(host_bridge.evaluate(frame(data), host_resolver=forbidden)["reason"], "native_denial")
+        self.assertEqual(host_bridge.evaluate(b"x" * 4097, host_resolver=forbidden)["reason"],
+                         "oversized_or_incomplete_frame")
+        self.assertEqual(host_bridge.evaluate(b'{"bad":1}\n', host_resolver=forbidden)["decision"], "DENY")
+
+    def test_favorable_frame_still_denied_by_real_stdio(self):
+        data = {**sample(), "path": "direct", "operation": "targeted_check"}
+        result = subprocess.run([sys.executable, "-B", str(Path(bridge.__file__))],
+                                input=frame(data), capture_output=True, check=True)
+        reply = json.loads(result.stdout)
+        self.assertEqual((reply["decision"], reply["reason"]), ("DENY", "unverified_identity"))
+
+    def test_injected_resource_gate_uses_shared_t2_types(self):
+        data = {**sample(), "path": "direct"}
+        identity = shared_contract.Identity("project", "tree", "Developer", "candidate", "gate", True)
+        request = shared_contract.Request(
+            1, "req-1", "allow", "", identity, operation="download", operation_verified=True,
+            target="package", target_version="v1", target_verified=True,
+            transferred_bytes=0, reserved_bytes=0, requested_bytes=10)
+        effect = governance.Effect("download", "package")
+        invocation = governance.Invocation("project", "tree", "developer", "Developer", "candidate",
+                                           "inputs", "direct", "allow", (effect,), False)
+        binding = host_bridge.HostBinding(
+            invocation, resources=(governance.ResourceGate(effect, request),),
+            verify_binding=lambda *args: True, verify_invocation=lambda *args: True,
+            verify_authority=lambda *args: True, verify_resource=lambda *args: True)
+        self.assertEqual(host_bridge.evaluate(frame(data), host_resolver=lambda frame: binding)["decision"], "ALLOW")
 
 
 if __name__ == "__main__":
