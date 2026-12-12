@@ -1,39 +1,39 @@
-# F-001 — görev taslağı
+# F-001 — draft tasks
 
-[Ana iş](../../tasks.md#faz-2) · [Kriterler](plan.md) · [Devir](teslim-kaydi.md)
+[Main work](../../tasks.md#phase-2) · [Criteria](plan.md) · [Handoff](delivery-record.md)
 
-Planlama öncesi bağımlılık önerisi; uzman ataması yapılmadı. T0 sonrasında kapsam ve görev ayrımı kesinleşir. Tüm satırlar F-001'in uç görevleridir. Sorumlu, atama yapılana kadar önerilen roldür.
+Proposed dependencies before planning; no specialists have been assigned. Scope and task separation will be finalized after T0. All rows are F-001 leaf tasks. The owner is a proposed role until assigned.
 
-| Kimlik | Sorumlu | Ön koşul | Kriter ve tamamlanma kanıtı | Durum |
+| ID | Owner | Prerequisite | Criterion and completion evidence | Status |
 |---|---|---|---|---|
-| T0 | PO | F-002/T13 (ürün kabulü) | K1–K13: kabul edilen değişmez F-002 adayını temel al; profil, Mimar görüşü ve hazırlık raporlarından kapsamı, pilot izin sınırını ve ölçüm sorumlularını kesinleştir | Bekliyor |
-| T1 | Developer | T0 + yetki | K1, K9, K10, K13: tek F-001 issue eşleştir/aç ve çalışma alanını hazırla; izinli izole istemci deneyleri, rol kimliği, ret/izin ve arıza matrisi, güvenilir onay kanalı veya belgelenen kısıt | Bekliyor |
-| T2 | Developer | T1 | K1, K4, K5: ortak karar ve kimlik sözleşmesi, sınıflandırma, maliyet/onay ve tekrar senaryoları | Bekliyor |
-| T3 | Developer | T2 | K2–K7: v1 uyumlu yürütme, kaynak rezervasyonu, süreç takibi, reuse ve iptal kanıtı | Bekliyor |
-| T4 | Developer | T3 | K7, K8, K12: kurtarma, bakım önizleme/uygulama, rapor ve saklama sınırları | Bekliyor |
-| T5 | Developer | T3 | K1, K9: OpenCode adaptörü ve örnek istemci sözleşme sonuçları | Bekliyor |
-| T6 | Developer | T5 | K1, K9: Codex adaptörü, izin ve hata senaryoları | Bekliyor |
-| T7 | Developer | T5 | K1, K9: Claude adaptörü, sürüm sınırları ve hata senaryoları | Bekliyor |
-| T8 | Developer | T4–T7 | K9, K10, K12: doctor, idempotent kurulum, migration ve geri alma kanıtı | Bekliyor |
-| T9 | Developer | T2 | K11, K13: F-002 rol, kapasite ve Git yetkisi denetimi, aday ve kanıt geçişleri, erken CI ve geçersizleştirme senaryoları | Bekliyor |
-| T10 | Developer | T1–T9 | K1–K13: tek aday, adaptör/kapı bağlantıları, hedefli kontroller ve commit | Bekliyor |
-| T11 | Reviewer | T10 | K1–K13: aday incelemesi ve risk nedeniyle Mimar görüşü PASS | Bekliyor |
-| T12 | Developer | T11 | K9–K10: aynı aday için gerekli paket/build, doğrulanmış çıktı veya gerekçeli uygulanmaz | Bekliyor |
-| T13 | Tester | T12 | K1–K13: bağımsız ön CI sonuçları ve tarihli onay | Bekliyor |
-| T14 | Developer | T13 + yetki | K1–K13: push/PR, zorunlu CI bağlantıları veya doğrulanmış uygulanmaz | Bekliyor |
-| T15 | Tester | T14 | K1–K13: kriter bazında final raporu | Bekliyor |
-| T16 | QA | T15 | K1–K13: tek feature kalite kararı ve kalan riskler | Bekliyor |
-| T17 | PO | T16 | K1–K13: kullanıcı ihtiyacı, görev ve uzman kanıtları üzerinden ürün kabulü ve pilot uygunluğu | Bekliyor |
-| T18 | Developer | T17 + kullanıcı izni | K9, K10, K12: iki projede OBSERVE kurulumu ve öncesi durum kaydı | Bekliyor |
-| T20 | Tester | T18 | K9, K10, K12, K13: bağımsız pilot gözlemleri ve sapma raporu; bulguda PO ilgili görevi yeniden açar | Bekliyor |
-| T21 | Developer | T18 + pilot bitişi veya kesinti | K10: hata veya iptal dahil kullanıcı ayarlarını geri yükle, geri dönüş kanıtını kaydet | Bekliyor |
-| T19 | Developer | F-002/T15, T20, T21 + geçerli kabul ve yetki | K1–K13: yetkili merge, issue, dal ve worktree kapanış kanıtları | Bekliyor |
-| T22 | PO | T19 | K1–K13: uzman raporları ve teslim sonucunu okuyarak iş kaydını kapat. PROTECT için ayrıca izin gerekir | Bekliyor |
+| T0 | PO | F-002/T13 (product acceptance) | K1–K13: base work on the accepted immutable F-002 candidate; finalize scope, pilot authorization boundary and measurement owners from the profile, Architect opinion and preparation reports | Pending |
+| T1 | Developer | T0 + authorization | K1, K9, K10, K13: map/create the single F-001 issue and prepare the workspace; authorized isolated client experiments, role identity, deny/allow and failure matrix, trusted approval channel or documented limitation | Pending |
+| T2 | Developer | T1 | K1, K4, K5: shared decision and identity contract, classification, cost/approval and retry scenarios | Pending |
+| T3 | Developer | T2 | K2–K7: v1-compatible execution, resource reservation, process tracking, reuse and cancellation evidence | Pending |
+| T4 | Developer | T3 | K7, K8, K12: recovery, maintenance preview/apply, reporting and retention boundaries | Pending |
+| T5 | Developer | T3 | K1, K9: OpenCode adapter and sample client contract results | Pending |
+| T6 | Developer | T5 | K1, K9: Codex adapter, permission and failure scenarios | Pending |
+| T7 | Developer | T5 | K1, K9: Claude adapter, version limitations and failure scenarios | Pending |
+| T8 | Developer | T4–T7 | K9, K10, K12: doctor, idempotent installation, migration and rollback evidence | Pending |
+| T9 | Developer | T2 | K11, K13: F-002 role, capacity and Git authority enforcement, candidate and evidence gates, early CI and invalidation scenarios | Pending |
+| T10 | Developer | T1–T9 | K1–K13: single candidate, adapter/gate connections, targeted checks and commit | Pending |
+| T11 | Reviewer | T10 | K1–K13: candidate review and Architect opinion PASS due to risk | Pending |
+| T12 | Developer | T11 | K9–K10: required package/build for the same candidate, verified output or justified not applicable | Pending |
+| T13 | Tester | T12 | K1–K13: independent pre-CI results and dated approval | Pending |
+| T14 | Developer | T13 + authorization | K1–K13: push/PR, mandatory CI links or verified not applicable | Pending |
+| T15 | Tester | T14 | K1–K13: final report by criterion | Pending |
+| T16 | QA | T15 | K1–K13: single feature quality decision and remaining risks | Pending |
+| T17 | PO | T16 | K1–K13: product acceptance and pilot suitability based on user need, tasks and specialist evidence | Pending |
+| T18 | Developer | T17 + user permission | K9, K10, K12: OBSERVE installation in two projects and prior-state record | Pending |
+| T20 | Tester | T18 | K9, K10, K12, K13: independent pilot observations and deviation report; the PO reopens the relevant task for findings | Pending |
+| T21 | Developer | T18 + pilot completion or interruption | K10: restore user settings, including after failure or cancellation, and record rollback evidence | Pending |
+| T19 | Developer | F-002/T15, T20, T21 + valid acceptance and authorization | K1–K13: authorized merge, issue, branch and worktree closure evidence | Pending |
+| T22 | PO | T19 | K1–K13: close the work record after reading specialist reports and delivery result. PROTECT requires separate permission | Pending |
 
-Ortak dosyalar sıralı değişir. T6/T7 yalnız ayrı adaptörlerde bağımsız doğrulanabiliyorsa ve üç alt ajan sınırında yer varsa paralel; yeni ortam maliyeti gerektiriyorsa sırala. T10 yalnız birleşik kanıtı bekleyen entegrasyona hazır teslimleri alabilir. T13 için K12'nin izole deneyleri zorunlu; T18 gerçek kullanım gözlemidir, T17'nin ön koşulu değildir. Kısmi T18 hatasında da T21 devreye girer. T20 başarısızsa teslim bekler; aday değişirse T11'den itibaren ilgili geçişler yenilenir.
+Shared files change sequentially. T6/T7 may run in parallel only if independently verifiable in separate adapters and capacity remains within the three-subagent limit; sequence them if they require the cost of a new environment. T10 may only receive integration-ready deliveries awaiting combined evidence. K12 isolated experiments are mandatory for T13; T18 observes real use and is not a prerequisite for T17. T21 also applies to partial T18 failure. If T20 fails, delivery waits; if the candidate changes, repeat the relevant gates from T11.
 
-Yerel uygulama ve test, F-002/T13 sonrası ayrı çalışma alanında başlayabilir. F-002 tabanı değişirse etkilenen kanıtları yenile. Harici yayın ve gerçek pilot yerel test koşulu değildir. Pilot bulgusunda T21 her durumda yürür. PO ilgili görevi yeniden açar; kod değişirse T10'da yeni aday oluşturulur, T11–T17 yeniden değerlendirilir ve etkilenen pilot tekrarlanır. T21 geri dönüşü doğrulanamazsa T19 kapalı kalır.
+Local implementation and testing may begin in a separate workspace after F-002/T13. If the F-002 baseline changes, renew affected evidence. External publication and a real pilot are not conditions for local testing. T21 always runs for pilot findings. The PO reopens the relevant task; if code changes, create a new candidate at T10, reassess T11–T17 and repeat the affected pilot. If T21 rollback cannot be verified, T19 remains closed.
 
-2026-12-12 — T14, T18 ve T19 icrası Developer'a devredildi. T20–T22 bağımsız gözlem, geri alma ve ürün kapanışı için eklendi; eski kimlikler korundu.
+2026-12-12 — Execution of T14, T18 and T19 delegated to Developer. T20–T22 added for independent observation, rollback and product closure; previous IDs retained.
 
-Geçmiş: 2026-12-12 — T0 açıldı; ürün planı ve mantıksal senaryolar hazır, uzman görüşü bekleniyor.
+History: 2026-12-12 — T0 opened; product plan and logical scenarios ready, awaiting specialist opinion.

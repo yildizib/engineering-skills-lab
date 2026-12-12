@@ -1,33 +1,41 @@
-# F-002 — görev taslağı
+# F-002 — draft tasks
 
-[Ana iş](../../tasks.md#faz-1) · [Plan ve kriterler](plan.md) · [Devir](teslim-kaydi.md)
+[Main work](../../tasks.md#phase-1) · [Plan and criteria](plan.md) · [Handoff](delivery-record.md)
 
-Roller önerilen sahiplerdir; henüz uzman atanmadı. T0 sonrası Mimar görüşüyle görev ayrımı kesinleşir. Tüm satırlar uç görevdir.
+Roles are proposed owners; no specialists have been assigned yet. Task separation is finalized with the Architect's input after T0. All rows are leaf tasks.
 
-| Kimlik | Sorumlu | Ön koşul | Kriter ve bitiş kanıtı | Durum |
+| ID | Owner | Prerequisite | Criterion and completion evidence | Status |
 |---|---|---|---|---|
-| T0 | PO | — | K1–K2, K9: model, Git ve hazırlık kaydı profilde; kullanıcı zorunlu netleştirme istedi, K9 ve T4 kapsamına işlendi | Tamamlandı |
-| T0a | Developer | Kullanıcı istisnası | K3: altı araç ve Git hijyeni kanıtı [profilde](../../quality-profile.md); repo kökü, Beads CLI kullanılabilir | Tamamlandı |
-| T1 | Mimar | T0 + T0a | K1–K9: Sol görüşü alındı. İlk tutarlılık kontrolü FAIL; bulgular ve kullanıcı takip kararları plana işlendi | Tamamlandı |
-| T2 | Developer | T1 + ilgili Git yetkisi | K5: [#11](https://github.com/yildizib/engineering-skills-lab/issues/11), `feat/f-002-agent-governance`, repo kökü, taban `0262d1e`. Actions 0 workflow; koruma/ruleset 403, T10'da PR kontrolleri doğrulanacak | Tamamlandı |
-| T3 | Developer | T2 | K1–K2, K8: `e8fb000` model rehberi, değiştirilebilir tablo, tekrar sormama ve maliyet kaydı; kurulum testleri geçti | Tamamlandı |
-| T4 | Developer | T2 | K3–K4, K7, K9: `e8fb000` netleştirme, devir, kapasite ve ürün kabulü sözleşmeleri; hedefli kontroller geçti | Tamamlandı |
-| T5 | Developer | T2 | K5–K6: Git delegasyon rehberi ve doğrudan Developer rolünde GitHub için `gh` CLI, 403 ve izin sınırları | Sürüyor |
-| T6 | Developer | T3–T5 | K1–K9: `e8fb000` sonrası genişleyen K5 için plan ve rol sözleşmelerini yeni sabit adayda birleştir | Bekliyor |
-| T7 | Reviewer | T6 | K1–K9: rol çelişkileri, mimari uyum ve gerekli Mimar görüşü PASS | Bekliyor |
-| T8 | Developer | T7 | K1–K9: gerekli paket veya build doğrulaması ya da gerekçeli uygulanmaz | Bekliyor |
-| T9 | Tester | T8 | K1–K9: değiştirilen satırın yeni oturumda tekrar sorulmadan kullanımı, yanıtsız teklif, takip sorusu/devir engeli, tarihli ön CI kararı | Bekliyor |
-| T10 | Developer | T9 + yetki | K5–K6: gerekli push, `gh pr create`, `gh pr view` ve `gh pr checks` ile gerçek PR durumu, zorunlu CI bağlantıları veya uygulanmaz gerekçesi | Bekliyor |
-| T11 | Tester | T10 | K1–K9: aday ve kriter bazlı final raporu | Bekliyor |
-| T12 | QA | T11 | K1–K9: tek feature kalite değerlendirmesi | Bekliyor |
-| T13 | PO | T12 | K7–K9: kullanıcı ihtiyacı ve kanıt eşleşmesi, kabul veya gerekçeli yeniden açma | Bekliyor |
-| T14 | Developer | T13 + yetki | K5–K6: izinli merge, issue ve kaynak kapanış sonuçları | Bekliyor |
-| T15 | PO | T14 | K1–K9: teslim kayıtlarını salt okuyarak kapanışı ve F-001'e devri kaydet | Bekliyor |
+| T0 | PO | — | K1–K2, K9: model, Git and preparation record in the profile; user requested mandatory clarification, incorporated into K9 and T4 scope | Completed |
+| T0a | Developer | User exception | K3: evidence for six tools and Git hygiene in the [profile](../../quality-profile.md); repo root, Beads CLI available | Completed |
+| T1 | Architect | T0 + T0a | K10 scope PASS: migrate authored content; preserve installed identifiers, persisted keys and user changes | Completed |
+| T2 | Developer | T1 + relevant Git authorization | K5: [#11](https://github.com/yildizib/engineering-skills-lab/issues/11), `feat/f-002-agent-governance`, repo root, base `0262d1e`. Actions 0 workflows; protection/ruleset 403, PR checks to be verified at T10 | Completed |
+| T3 | Developer | T2 | K1–K2, K8: `e8fb000` model guide, editable table, no repeated approval and cost record; installation tests passed | Completed |
+| T4 | Developer | T2 + updated T1 | K3–K4, K7, K9–K10: distinguish user-language chat from English content in all roles and examples | In progress |
+| T5 | Developer | T2 | K5–K6, K10: inventory complete; gh issue edit and gh issue view confirmed English title and K1–K10 in #11 | Completed |
+| T6 | Developer | T3–T5 | K1–K10: migrate current content, preserve compatibility and produce a new fixed candidate | Pending |
+| T7 | Reviewer | T6 | K1–K10: review the new candidate with an independent architectural assessment | Pending |
+| T8 | Developer | T7 | K1–K10: full suite, package checks and upgrade verification on the same candidate | Pending |
+| T9 | Tester | T8 | K1–K10: independently verify both language paths and close K1/K3/K7 evidence gaps before authorizing CI | Pending |
+| T10 | Developer | T9 + authorization | K5–K6: required push, actual PR status via `gh pr create`, `gh pr view` and `gh pr checks`, mandatory CI links or rationale for not applicable | Pending |
+| T11 | Tester | T10 | K1–K10: final report per criterion for the candidate | Pending |
+| T12 | QA | T11 | K1–K10: feature-level assessment | Pending |
+| T13 | PO | T12 | K7–K10: compare user needs to evidence and accept or reopen | Pending |
+| T14 | Developer | T13 + authorization | K5–K6: authorized merge, issue and resource closure results | Pending |
+| T15 | PO | T14 | K1–K9: record closure and handoff to F-001 by reading delivery records without modifying them | Pending |
 
-T3–T5 yalnız dosyaları ve teslimleri ayrılabiliyorsa paraleldir. Ortak dosyalar T6'ya aittir. T6 yalnız birleşik kanıtı bekleyen entegrasyona hazır teslimleri alabilir. T0 sonrası teknik ortam hazırlığı gerekiyorsa yetkili kurulum sorumlusu sağlar; PO çalıştırmaz.
+T3–T5 are parallel only if their files and deliveries can be separated. Shared files belong to T6. T6 may only receive integration-ready deliveries awaiting combined evidence. If technical environment preparation is needed after T0, the authorized installation owner provides it; the PO does not execute it.
 
-Geçmiş: 2026-12-12 — T0: model, Git ve ilk hazırlık onayı alındı. T0a Terra low hazırlığa atandı. Mimar ve ürün geliştirmesi bu kanıttan sonra başlar.
+History: 2026-12-12 — T0: model, Git and initial preparation approval obtained. T0a assigned to Terra low for preparation. Architect and product development begin after this evidence.
 
-2026-12-12 — T5/T6 `e8fb000`: kullanıcının GitHub için `gh` CLI seçimi Developer rolüne doğrudan eklenecek. Yeni aday T7 öncesi bekleniyor.
+2026-12-12 — T9 `e853af6` 23:53:04 +03:00: no preliminary approval. Terra low closed the test area. The approved Terra medium level was used because the initial assessment lacked behavioral evidence. T10 closed.
 
-2026-12-12 — T2 tamamlandı. T3 → T4 → T5 → T6 aynı Developer'a sıralı paket, `feat/f-002-agent-governance`, repo kökü. Plan girdileri: F-002 K1–K9, profil v2 ve bağlantılı roadmap, F-001 planı ve mimari taslaklar; yalnız ilgili Markdown dosyaları, F-001 uygulaması hariç.
+2026-12-12 — T5/T6 `e8fb000`: the user's choice of `gh` CLI for GitHub will be added directly to the Developer role. New candidate awaited before T7.
+
+2026-12-12 — T5/T6/T7 `397989ab789523838178dbcd7167a0dcf2d3f947`: Reviewer FAIL. CI execution remained with the PO in the main flow; an out-of-candidate delivery record and evidence of the installed Developer copy are required. `tests/test_install.py` is in test scope for verification of the packaged governance guide; the Markdown boundary applies only to docs plan inputs.
+
+2026-12-12 — T4 reopened on the same candidate: Architect FAIL, positive handoff path between the two PO profiles and author of preparation evidence missing. T4/T5 → T6 correction assigned to the same Developer, `feat/f-002-agent-governance`, repo root.
+
+2026-12-12 — T4/T5/T6 `e853af6219970ade2ef31e817390ad30c864fa32` delivered. T7 reopened; reasons for rejecting the previous candidate and new installation evidence are in the delivery record.
+
+2026-12-12 — T2 complete. T3 → T4 → T5 → T6 sequential package assigned to the same Developer, `feat/f-002-agent-governance`, repo root. Plan inputs: F-002 K1–K9, profile v2 and linked roadmap, F-001 plan and architecture drafts; relevant Markdown files only, excluding F-001 implementation.

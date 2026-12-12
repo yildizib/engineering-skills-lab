@@ -69,7 +69,7 @@ class Resources(unittest.TestCase):
                    "--", sys.executable, "-c", "open('executed', 'w')"]
         with guard.reservation():
             result = subprocess.run(command, capture_output=True, text=True)
-            self.assertIn("aktif", result.stderr)
+            self.assertIn("active", result.stderr)
             self.assertFalse(Path("executed").exists())
         self.assertEqual(self.run_job("pass")[1], 0)
 

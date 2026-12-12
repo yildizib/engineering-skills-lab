@@ -13,11 +13,11 @@ LAB = Path(__file__).resolve().parents[1]
 ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester", "qa"}
 NEW_RESOURCES = (
     "agent-sdlc/assets/quality-profile.md",
-    "agent-sdlc/references/ortak-araclar.md",
-    "agent-sdlc/references/model-secimi.md",
-    "agent-sdlc/references/yonetisim-ve-git.md",
-    "agent-sdlc/references/hafiza.md",
-    "agent-sdlc/references/teslim-sozlesmesi.md",
+    "agent-sdlc/references/shared-tools.md",
+    "agent-sdlc/references/model-selection.md",
+    "agent-sdlc/references/governance-and-git.md",
+    "agent-sdlc/references/memory.md",
+    "agent-sdlc/references/delivery-contract.md",
 )
 
 
@@ -38,7 +38,7 @@ class Installation(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
-        self.project = self.base / "CRM örnek"
+        self.project = self.base / "CRM example"
         self.project.mkdir()
         self.home = self.base / "user"
         self.home.mkdir()
@@ -70,7 +70,7 @@ class Installation(unittest.TestCase):
             skills = self.project / root / "skills"
             self.assertEqual({p.name for p in skills.iterdir()}, ROLES)
             self.assertTrue(all((skills / r / "SKILL.md").is_file() for r in ROLES))
-            self.assertIn("Güncel devir notu", (skills / "agent-sdlc/assets/teslim-kaydi.md").read_text())
+            self.assertIn("Current handoff note", (skills / "agent-sdlc/assets/delivery-record.md").read_text())
             for resource in NEW_RESOURCES:
                 self.assertEqual((skills / resource).read_bytes(),
                                  (LAB / "agents/skills" / resource).read_bytes())
@@ -91,13 +91,39 @@ class Installation(unittest.TestCase):
         self.assertFalse((self.project / ".opencode").exists())
         self.assertFalse((self.project / ".claude").exists())
         src = self.source / "agents/skills/tester/SKILL.md"
-        src.write_text(src.read_text() + "\nGüncellenen rol.\n")
+        src.write_text(src.read_text() + "\nUpdated role.\n")
         self.install("codex")
         self.assertEqual((self.project / ".agents/skills/tester/SKILL.md").read_bytes(), src.read_bytes())
         guard = self.home / ".engineering-skills-lab/bin/resource-guard"
         self.assertTrue(guard.is_file())
         self.assertEqual(len(list(guard.resolve().parent.glob("*.py"))), 1)
         self.assertEqual(snapshot(self.neighbor), {})
+
+    def test_renamed_resource_upgrades_an_unchanged_legacy_file(self):
+        resources = self.source / "agents/skills/agent-sdlc/references"
+        current = resources / "model-selection.md"
+        legacy = resources / "model-secimi.md"
+        current.rename(legacy)
+        self.install("codex")
+        installed = self.project / ".agents/skills/agent-sdlc/references"
+        self.assertTrue((installed / legacy.name).is_file())
+        legacy.rename(current)
+        self.install("codex")
+        self.assertFalse((installed / legacy.name).exists())
+        self.assertEqual((installed / current.name).read_bytes(), current.read_bytes())
+
+    def test_renamed_resource_preserves_an_edited_legacy_file(self):
+        resources = self.source / "agents/skills/agent-sdlc/references"
+        current = resources / "model-selection.md"
+        legacy = resources / "model-secimi.md"
+        current.rename(legacy)
+        self.install("codex")
+        installed = self.project / ".agents/skills/agent-sdlc/references"
+        (installed / legacy.name).write_text("User changes")
+        legacy.rename(current)
+        before = snapshot(self.project)
+        self.assertIn(legacy.name, self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
 
     def test_select_multiple(self):
         self.install("claude-code", "opencode")
@@ -152,7 +178,7 @@ class Installation(unittest.TestCase):
     def test_explicit_shared_role_blocks_install_before_writes(self):
         (self.project / ".gitignore").write_text("!/.agents/skills/**\n")
         before = snapshot(self.project)
-        self.assertIn("istisnasıyla", self.install("codex", ok=False))
+        self.assertIn("ignore exception", self.install("codex", ok=False))
         self.assertEqual(snapshot(self.project), before)
 
     def test_guard_upgrade_keeps_old_version_and_protects_edited_runtime(self):
@@ -226,7 +252,7 @@ class Installation(unittest.TestCase):
     def test_edited_role_blocks_every_write(self):
         self.install("codex")
         file = self.project / ".agents/skills/tester/SKILL.md"
-        file.write_text("Elle düzenlenmiş")
+        file.write_text("Manually edited")
         before = snapshot(self.project)
         self.assertIn(str(file.relative_to(self.project)), self.install(ok=False))
         self.assertEqual(before, snapshot(self.project))
@@ -235,7 +261,7 @@ class Installation(unittest.TestCase):
         for name in [".opencode/commands/tester.md", ".claude/skills/mimar/custom.md"]:
             path = self.project / name
             path.parent.mkdir(parents=True)
-            path.write_text("Önceden var")
+            path.write_text("Already exists")
         before = snapshot(self.project)
         error = self.install(ok=False)
         self.assertIn(".opencode/commands/tester.md", error)

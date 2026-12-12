@@ -31,7 +31,7 @@ def private_dir(path):
     path.mkdir(mode=0o700, exist_ok=True)
     info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
-        raise ValueError(f"Güvenli olmayan Lab dizini: {path}")
+        raise ValueError(f"Unsafe Lab directory: {path}")
     return path
 
 
@@ -44,7 +44,7 @@ def reservation():
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError("Başka bir ağır işlem aktif; bitince ihtiyacı yeniden doğrula") from None
+            raise ValueError("Another heavy operation is active; reassess the need when it finishes") from None
         yield fd
     finally:
         os.close(fd)
@@ -66,24 +66,24 @@ def disk_limits():
     config = HOME / "config/resources.json"
     settings = json.loads(config.read_text()) if config.exists() else {}
     if not isinstance(settings, dict) or set(settings) - {"min_free_gib", "min_free_percent"}:
-        raise ValueError("Geçersiz kaynak ayarları")
+        raise ValueError("Invalid resource settings")
     floor = settings.get("min_free_gib", 10)
     percent = settings.get("min_free_percent", 5)
     if not (type(floor) in (int, float) and math.isfinite(floor) and floor >= 10
             and type(percent) in (int, float) and 0 <= percent <= 100):
-        raise ValueError("Geçersiz disk eşiği")
+        raise ValueError("Invalid disk threshold")
     return floor, percent
 
 
 def volumes(extra):
     for path in extra:
         if not path.is_dir():
-            raise ValueError(f"Ek disk dizini yok: {path}")
+            raise ValueError(f"Additional disk directory does not exist: {path}")
     seen = set()
     for path in (Path.cwd(), HOME, Path(tempfile.gettempdir()), *extra):
         while not path.exists():
             if path == path.parent:
-                raise ValueError("Disk bulunamadı")
+                raise ValueError("Disk not found")
             path = path.parent
         device = path.stat().st_dev
         if device not in seen:
@@ -93,7 +93,7 @@ def volumes(extra):
 
 def preflight(peak, extra, download=False):
     if not math.isfinite(peak) or peak < 0:
-        raise ValueError("Geçersiz tepe alanı")
+        raise ValueError("Invalid peak space")
     floor, percent = disk_limits()
     checks = []
     for path in volumes(extra):
@@ -119,7 +119,7 @@ def token(value):
 
 def task_id(value):
     if not re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", value):
-        raise ValueError("Geçersiz görev kimliği")
+        raise ValueError("Invalid task ID")
     return value
 
 
@@ -132,34 +132,34 @@ def lifecycle(args):
         if path.exists():
             record = json.loads(path.read_text())
             if record["id"] != resource or record["kind"] != args.kind:
-                raise ValueError("Kaynak kaydı uyuşmuyor")
+                raise ValueError("Resource record does not match")
         elif args.event == "create":
             record = dict(id=resource, kind=args.kind, owner=actor, consumers=[],
                           created=time.time(), status="ACTIVE", scope=args.scope)
         else:
-            raise ValueError("Kaynak kaydı bulunamadı")
+            raise ValueError("Resource record not found")
         owner = record["owner"]
         users = set(record["consumers"])
         if record["status"] == "CLEANED":
-            raise ValueError("Kapatılan kaynağı yeniden kullanma")
+            raise ValueError("Do not reuse a closed resource")
         if args.event == "join":
             if record["scope"] == "task" or actor == owner:
-                raise ValueError("Paylaşılabilir kaynak değil")
+                raise ValueError("Resource is not shareable")
             if record["scope"] == "project" and actor.split(":")[0] != owner.split(":")[0]:
-                raise ValueError("Farklı proje")
+                raise ValueError("Different project")
             users.add(actor)
         elif args.event == "leave":
             users.discard(actor)
         elif actor != owner:
-            raise ValueError("Kaynak bu görevin aktif kaynağı değil")
+            raise ValueError("Resource is not active for this task")
         elif args.event == "transfer":
             if not args.to or args.to not in users:
-                raise ValueError("Devralan tüketici önce join ile kabul etmeli")
+                raise ValueError("The inheriting consumer must first accept with join")
             record["owner"] = args.to
             users.remove(args.to)
         elif args.event == "cleaned":
             if users:
-                raise ValueError("Aktif tüketiciler var")
+                raise ValueError("Active consumers exist")
             record["status"] = "CLEANED"
         elif args.event in ("retain", "pending"):
             record["status"] = "RETAINED" if args.event == "retain" else "CLEANUP_PENDING"
@@ -193,7 +193,7 @@ def image_id(image):
     result.check_returncode()
     identity = result.stdout.strip()
     if not re.fullmatch("sha256:[a-f0-9]{64}", identity):
-        raise ValueError("Docker image kimliği doğrulanamadı")
+        raise ValueError("Could not verify Docker image ID")
     return identity
 
 
@@ -203,7 +203,7 @@ def output_identity(args):
     artifact = args.artifact.absolute()
     if (not artifact.resolve().is_relative_to(Path.cwd()) or artifact.is_symlink()
             or artifact.exists() and not artifact.is_file()):
-        raise ValueError("Artifact çalışma alanında normal dosya olmalı")
+        raise ValueError("Artifact must be a regular file in the workspace")
     return sha256(artifact) if artifact.exists() else None
 
 
@@ -212,11 +212,11 @@ def execute(args):
     if command[:1] == ["--"]:
         command = command[1:]
     if not command or not args.peak_gib > 0:
-        raise ValueError("Komut ve pozitif tepe alanı gerekli")
+        raise ValueError("A command and positive peak space are required")
     if bool(args.artifact or args.image) != (args.fingerprint is not None):
-        raise ValueError("Artifact veya image ile girdi parmak izi birlikte gerekli")
+        raise ValueError("An artifact or image and an input fingerprint are required together")
     if args.fingerprint is not None and not re.fullmatch("[a-f0-9]{64}", args.fingerprint):
-        raise ValueError("Girdi parmak izi SHA-256 olmalı")
+        raise ValueError("Input fingerprint must be SHA-256")
     task_id(args.task)
     with reservation() as fd:
         project = project_id()
@@ -250,13 +250,13 @@ def execute(args):
             if args.fingerprint and result.returncode == 0:
                 after = output_identity(args)
                 if not after:
-                    raise ValueError("Beklenen çıktı yok")
+                    raise ValueError("Expected output is missing")
                 record["sha256"] = after
                 if after != before:
                     save(cache, {"inputs": args.fingerprint, "sha256": after})
                 else:
                     record["unverified"] = True
-                    raise ValueError("Çıktı değişmedi; yeni girdilerle ilişkiyi ayrıca doğrula")
+                    raise ValueError("Output did not change; separately verify its relationship to the new inputs")
             record["status"] = "PASS" if result.returncode == 0 else "FAIL"
             return record, result.returncode
         finally:
@@ -268,14 +268,14 @@ def execute(args):
 
 def cleanup(run_id, apply):
     if not re.fullmatch("[a-f0-9]{32}", run_id):
-        raise ValueError("Geçersiz çalıştırma kimliği")
+        raise ValueError("Invalid run ID")
     with reservation():
         path = STATE / f"run-{run_id}.json"
         record = json.loads(path.read_text())
         project = project_id()
         if (record.get("project") != project or record.get("run") != run_id
                 or record.get("status") not in ("PASS", "FAIL") or not record.get("scratch")):
-            raise ValueError("Sahiplik veya tamamlanma doğrulanamadı")
+            raise ValueError("Could not verify ownership or completion")
         if record.get("cleaned"):
             return {"status": "CLEANED"}
         parent = scratch_parent(project, token(record["task"]))
@@ -283,9 +283,9 @@ def cleanup(run_id, apply):
         info = scratch.lstat()
         if (str(scratch) != record["scratch"] or not stat.S_ISDIR(info.st_mode)
                 or (info.st_dev, info.st_ino) != (record["device"], record["inode"])):
-            raise ValueError("TMP kimliği değişmiş")
+            raise ValueError("TMP identity has changed")
         if any(scratch.iterdir()):
-            return {"status": "CLEANUP_PENDING", "reason": "Dizin boş değil"}
+            return {"status": "CLEANUP_PENDING", "reason": "Directory is not empty"}
         if apply:
             scratch.rmdir()
             record["cleaned"] = True
@@ -343,7 +343,7 @@ def staged():
     sizes = subprocess.check_output(["git", "cat-file", "--batch-check=%(objectsize)"],
                                     input=b"\n".join(blobs.values()) + b"\n").splitlines()
     if len(sizes) != len(blobs):
-        raise ValueError("Git nesne boyutları doğrulanamadı")
+        raise ValueError("Could not verify Git object sizes")
     findings = []
     for name, raw in zip(blobs, sizes):
         size = int(raw)

@@ -1,13 +1,15 @@
-# Ana işler
+# Main work items
 
-## Faz 1
+<a id="faz-1"></a>
+## Phase 1
 
-| Kimlik | İş | Öncelik | Faz | Zorunlu | Durum | Kayıtlar |
+| ID | Work | Priority | Phase | Mandatory | Status | Records |
 |---|---|---|---|---|---|---|
-| F-002 | Ajan yönetimi ve Git delegasyonu | P0 | 1 | Evet | Sürüyor — planlama | [Plan](features/F-002-agent-governance/plan.md) · [Görevler](features/F-002-agent-governance/tasks.md) · [Teslim](features/F-002-agent-governance/teslim-kaydi.md) |
+| F-002 | Agent governance and Git delegation | P0 | 1 | Yes | In progress — planning | [Plan](features/F-002-agent-governance/plan.md) · [Tasks](features/F-002-agent-governance/tasks.md) · [Delivery](features/F-002-agent-governance/delivery-record.md) |
 
-## Faz 2
+<a id="faz-2"></a>
+## Phase 2
 
-| Kimlik | İş | Öncelik | Faz | Zorunlu | Durum | Kayıtlar |
+| ID | Work | Priority | Phase | Mandatory | Status | Records |
 |---|---|---|---|---|---|---|
-| F-001 | Resource Guard ve istemci politikaları | P0 | 2 | Evet | Sürüyor — planlama | [Plan](features/F-001-enforcement/plan.md) · [Görevler](features/F-001-enforcement/tasks.md) · [Teslim](features/F-001-enforcement/teslim-kaydi.md) |
+| F-001 | Resource Guard and client policies | P0 | 2 | Yes | In progress — planning | [Plan](features/F-001-enforcement/plan.md) · [Tasks](features/F-001-enforcement/tasks.md) · [Delivery](features/F-001-enforcement/delivery-record.md) |

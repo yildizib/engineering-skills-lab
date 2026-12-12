@@ -1,9 +1,9 @@
-# Kaynak yönetimi mimarisi
+# Resource management architecture
 
-Bugün `scripts/install.py` sürümlü Guard'ı dağıtır. `scripts/resource_guard.py` üzerinden yürüyen işlemler aynı kullanıcı ve Guard kökünde koordinasyon sağlar. Doğrudan istemci çağrıları bu kilide kendiliğinden katılmaz.
+Today `scripts/install.py` distributes the versioned Guard. Operations running through `scripts/resource_guard.py` coordinate under the same user and Guard root. Direct client calls do not automatically participate in this lock.
 
-Önerilen akış: istemci izinleri ve adaptör → ortak değerlendirme → izin verilen yürütmede Guard'ın yeniden kontrolü ve rezervasyonu → sonuç doğrulama → kaynak kaydı. Kalite kanıtları ayrı kalır; kaynak kaydı rol onayı değildir.
+Proposed flow: client permissions and adapter → shared evaluation → Guard recheck and reservation for permitted execution → result verification → resource record. Quality evidence remains separate; a resource record is not role approval.
 
-| Karar | Durum |
+| Decision | Status |
 |---|---|
-| [ADR-0001 — Merkezi karar ve kontrollü yürütme](adr/0001-merkezi-karar.md) | Önerildi |
+| [ADR-0001 — Central decision and controlled execution](adr/0001-central-decision.md) | Proposed |

@@ -1,65 +1,65 @@
-# Proje kalite profili
+# Project quality profile
 
-- Proje/kapsam:
-- Geçerli kaynaklar (AGENTS.md, repo komutları, CI ve ilgili kararlar):
-- Son güncelleme ve doğrulayan Mimar:
+- Project/scope:
+- Applicable sources (AGENTS.md, repo commands, CI and relevant decisions):
+- Last updated and verifying Architect:
 
-Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygulanır. Komutun nerede ve hangi ortamda yürütüldüğünü, beklenen kanıtı ve zorunlu olup olmadığını kaydet. Tanımsız veya uygulanmayan kontrolü gerekçelendir; uygulanabilir zorunlu kontrolün eksikliği engeldir.
+Apply existing project rules and the minimum requirements of role skills together. Record where and in which environment each command runs, the expected evidence, and whether it is mandatory. Explain undefined or inapplicable checks; missing evidence for an applicable mandatory check is a blocker.
 
-| Kontrol | Komut veya yöntem / çalışma dizini | Ortam ve kapsam | Zorunlu / uygulanmaz (gerekçe) | Kanıt kaynağı |
+| Check | Command or method / working directory | Environment and scope | Required / not applicable (reason) | Evidence source |
 |---|---|---|---|---|
-| Derleme (hedefli / tam) | | | | |
-| Format, lint, kullanılmayan import, tip kontrolü | | | | |
-| Birim ve entegrasyon testleri | | | | |
-| Regresyon ve uçtan uca kabul | | | | |
-| Değişen üretim satırı kapsamı | | | En az %80 | |
-| Zorunlu CI | | | | |
-| Projede tanımlı güvenlik kontrolleri | | | | |
-| Projede tanımlı performans kontrolleri | | | | |
-| Projede tanımlı sürüm kontrolleri | | | | |
+| Build (targeted / full) | | | | |
+| Format, lint, unused imports, type checking | | | | |
+| Unit and integration tests | | | | |
+| Regression and end-to-end acceptance | | | | |
+| Changed production line coverage | | | At least 80% | |
+| Required CI | | | | |
+| Project-defined security checks | | | | |
+| Project-defined performance checks | | | | |
+| Project-defined release checks | | | | |
 
-## Araçlar
+## Tools
 
-- Kontrol edilen istemci ve tarih:
-- Erişilebilen MCP araçları ve terminal komutları; eksik araç için kullanılacak yöntem:
-- Worktree’lerin paylaşacağı Basic Memory proje adı (varsayılan main) ve bu repoya ayrılan Projects/<repo-kimliği>/ klasörü:
-- Proje kökü ve worktree bazında ignore/aktivasyon doğrulaması, tarih ve kanıt:
+- Client checked and date:
+- Accessible MCP tools and terminal commands; method for missing tools:
+- Basic Memory project name shared by worktrees (default main) and Projects/<repo-id>/ folder allocated to this repo:
+- Ignore/activation verification for the project root and each worktree, date and evidence:
 
-## Model kararları
-- İlk planlama PO ve yürütme PO dahil rol bazında onaylı model/effort, alternatif ve geçiş koşulları:
-- İstenen ve fiilen doğrulanan profil; doğrulanamayan değer için UNKNOWN:
-- Ölçülebilen token ve maliyet kapsamı, bilinmeyenler ve proje dışı istemci toplamları:
+## Model decisions
+- Approved model/effort by role, including initial planning PO and execution PO, alternatives and switching conditions:
+- Requested and actually verified profile; UNKNOWN for unverifiable values:
+- Measurable token and cost scope, unknowns and client totals outside the project:
 
-- İstemci, proje kapsamı, son kullanıcı onayı ve tarih:
+- Client, project scope, latest user approval and date:
 
-| Rol | Model | Reasoning effort | Yeterlilik gerekçesi | Onaylı alternatif ve kullanım koşulu |
+| Role | Model | Reasoning effort | Adequacy rationale | Approved alternative and conditions of use |
 |---|---|---|---|---|
 | PO | | | | |
-| Mimar | | | | |
+| Architect | | | | |
 | Developer | | | | |
 | Reviewer | | | | |
 | Tester | | | | |
 | QA | | | | |
 
-- Basic Memory karar notu:
+- Basic Memory decision note:
 
-## Değişen satır kapsamı
+## Changed line coverage
 
-- Diff tabanı ve adayın sabit commit kimliğinin belirlenmesi:
-- Üretim dosyaları ve çalıştırılabilir eklenen/değişen satırların belirlenmesi:
-- Kapsam raporu ile diff eşleştirme yöntemi ve komutu:
-- Kapsam raporunda görünmeyen değişen üretim dosyalarının nasıl ele alınacağı (eksik kanıtı paydadan sessizce çıkarma):
-- Yürütülen/toplam satır ve yüzde; yuvarlamadan en az %80. Payda sıfırsa gerekçeli uygulanmaz, zorunlu ölçüm yoksa eksik kanıt.
+- How the diff base and the candidate's immutable commit ID are determined:
+- How production files and executable added/changed lines are identified:
+- Method and command for matching the coverage report to the diff:
+- How changed production files missing from the coverage report are handled (do not silently exclude missing evidence from the denominator):
+- Executed/total lines and percentage; at least 80% without rounding. A zero denominator is N/A with a reason; missing mandatory measurement is missing evidence.
 
-## Test ortamları ve kanıt sınırları
+## Test environments and evidence limits
 
-- Mantıksal SDK/araç sürümleri, paylaşım kapsamı, güven sınırı ve izolasyon gerekçesi:
-- Kaynak profili, tepe alan tahmini, disk ve paralellik sınırları, Guard API/erişim:
-- Hedefli derleme, Review sonrası tam build, platform/flavor, artifact saklama ve geçerlilik:
-- CI tetikleyicileri, ön onay, sadece CI'da ölçülebilen kriterler ve Tester final:
-- Kalıcı kanıt konumu, yerel veri/ignore kontrolü ve kapanış sorumlusu (özel yolları paylaşma):
+- Logical SDK/tool versions, sharing scope, trust boundary and isolation rationale:
+- Resource profile, estimated peak space, disk and concurrency limits, Guard API/access:
+- Targeted build, full build after Review, platform/flavor, artifact storage and validity:
+- CI triggers, pre-approval, criteria measurable only in CI and Tester final:
+- Durable evidence location, local data/ignore check and closure owner (do not share private paths):
 
-- Kullanılabilir bağımsız test ortamı, veriler ve yeniden çalıştırma yöntemi:
-- Simülasyon ile gerçek ortam kanıtının sınırı:
-- Bilinen ortam/araç eksikleri, sorumlu ve bekleyen karar:
-- Varsa sürüm düzeyinde regresyon, migrasyon, operasyonel hazırlık ve geri dönüş kanıtı gereksinimleri:
+- Available independent test environment, data and rerun method:
+- Boundary between simulation and real-environment evidence:
+- Known environment/tool gaps, owner and pending decision:
+- Release-level regression, migration, operational readiness and rollback evidence requirements, if any:

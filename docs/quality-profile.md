@@ -1,37 +1,38 @@
-# Engineering Skills Lab — kalite profili
+# Engineering Skills Lab — quality profile
 
-Taslak v2 · 2026-12-12 · Mimar doğrulaması bekliyor. Kaynaklar: [README](../README.md), [kalite geçişleri](../agents/skills/agent-sdlc/references/kalite-gecisleri.md), [profil şablonu](../agents/skills/agent-sdlc/assets/quality-profile.md). Kök AGENTS.md veya depoda tanımlı CI akışı bulunmadı. Teslim anında Developer uzak zorunlu kontrolleri yeniden sorgular.
+Draft v2 · 2026-12-12 · Awaiting Architect validation. Sources: [README](../README.md), [quality gates](../agents/skills/agent-sdlc/references/quality-gates.md), [profile template](../agents/skills/agent-sdlc/assets/quality-profile.md). No root AGENTS.md or repository-defined CI workflow was found. The Developer rechecks remote required checks at delivery.
 
-| Kontrol | Yöntem ve ortam | Kanıt |
+| Check | Method and environment | Evidence |
 |---|---|---|
-| Hedefli geliştirme | Repo kökünde değişen Python davranışları için `python3 -B -m unittest discover -s tests -p 'test_resource_guard.py'` veya `test_install.py`; yeni modüller için ilgili testleri ekle | Aday, ortam, komut ve sonuç |
-| Tam doğrulama | macOS/Linux, Python 3.9+; `python3 -B -m unittest discover -s tests`, `git diff --check`, staged değişiklikte `python3 -B scripts/resource_guard.py staged` | Ortam başına gerçekleşen kontroller; boş index testi aday farkının yerine geçmez |
-| Derleme ve statik kontroller | Mevcut Python dağıtımında ayrı build tanımlı değil. Yeni OpenCode adaptörünün paketleme, tip ve yükleme kontrolünü T0'da belirle. Depoda özel lint/format komutu saptanmadı | Eksik zorunlu kontrol varsa geçiş bekler |
-| Kapsam | Şablondaki değişen üretim satırlarında en az %80; Python alt süreçlerini ve adaptörleri dahil eden ölçüm yöntemini T0'da doğrula | Dil bazında pay/payda ve ölçülemeyen kod; ölçülemeyen kısmı geçmiş sayma |
-| Bağımsız kabul | [F-002](features/F-002-agent-governance/plan.md) K1–K9: Tester örnek görev ve teslim kayıtlarıyla akışı sınar. [F-001](features/F-001-enforcement/plan.md) K1–K13: geçici HOME, sahte kaynaklar, sonra yetkili gerçek istemci | Sürüm, aday, karar, yan etki ve geri alma kanıtı |
-| CI | Zorunlu iş tanımlanırsa Tester ön onayından sonra aynı adayda çalıştır; yokluğu doğrulanırsa gerekçeli uygulanmaz | İş bağlantısı veya kontrol tarihi ve gerekçe |
+| Targeted development | For changed Python behavior at the repo root, `python3 -B -m unittest discover -s tests -p 'test_resource_guard.py'` or `test_install.py`; add relevant tests for new modules | Candidate, environment, command and result |
+| Full verification | macOS/Linux, Python 3.9+; `python3 -B -m unittest discover -s tests`, `git diff --check`, `python3 -B scripts/resource_guard.py staged` for staged changes | Checks actually performed per environment; an empty-index test does not replace the candidate diff |
+| Build and static checks | No separate build is defined in the current Python distribution. Determine packaging, type and installation checks for the new OpenCode adapter at T0. No repository-specific lint/format command was identified | A missing mandatory check blocks the gate |
+| Coverage | At least 80% of changed production lines per the template; verify at T0 a measurement method including Python subprocesses and adapters | Numerator/denominator by language and unmeasurable code; do not count unmeasurable portions as passing |
+| Independent acceptance | [F-002](features/F-002-agent-governance/plan.md) K1–K9: Tester exercises the flow with sample tasks and delivery records. [F-001](features/F-001-enforcement/plan.md) K1–K13: temporary HOME, fake resources, then an authorized real client | Evidence of version, candidate, decision, side effects and rollback |
+| CI | If a mandatory job is defined, run it on the same candidate after Tester preliminary approval; if absence is verified, mark not applicable with rationale | Job link or check date and rationale |
 
-## Model kararları
+<a id="model-kararları"></a>
+## Model decisions
 
-Repo: `yildizib/engineering-skills-lab`. Basic Memory: `main`, `Projects/Engineering-Skills-Lab/model-secimi.md`. OpenCode kullanıcı onayı: 2026-12-12. Katalog fiyatı bilinmiyor. İlk oturum Astra, fiili reasoning doğrulanmadı.
+Repo: `yildizib/engineering-skills-lab`. Basic Memory: `main`, `Projects/Engineering-Skills-Lab/model-secimi.md`. OpenCode user approval: 2026-12-12. Catalog pricing unknown. Initial session Astra; actual reasoning not verified.
 
-| Rol | OpenAI modeli | Reasoning |
+| Role | OpenAI model | Reasoning |
 |---|---|---|
-| Kullanıcıyla ilk plan ve görevler | GPT-6.3 Astra | medium |
-| Plan sonrası PO ve Mimar | GPT-6.2 Sol | medium |
-| Reviewer | GPT-6.2 Sol | low, gerekirse medium |
-| Developer, Tester, QA | GPT-6.1 Terra | low, gerekirse medium |
+| Initial plan and tasks with user | GPT-6.3 Astra | medium |
+| Post-plan PO and Architect | GPT-6.2 Sol | medium |
+| Reviewer | GPT-6.2 Sol | low, medium if needed |
+| Developer, Tester, QA | GPT-6.1 Terra | low, medium if needed |
 
-Karmaşık hata, çelişkili kanıt veya yetersiz ilk değerlendirmede gerekçeyi kaydederek onaylı medium seviyesine yükselt. Diğer değişikliklerde yeniden onay iste.
+For complex errors, conflicting evidence or an insufficient initial assessment, escalate to the approved medium level and record the reason. Request renewed approval for other changes.
 
-## Çalışma ve Git yetkisi
+## Work and Git authority
 
-PO + aynı anda en çok üç aktif alt ajan. PO plan, görev, kanıt referansı ve ürün kabulünü yönetir. Teknik kontrolleri Developer, bağımsız sınamayı Tester, kod incelemesini Reviewer, kalite değerlendirmesini QA yapar. PO eksik rolü üstlenmez.
+PO + at most three active subagents at once. The PO manages the plan, tasks, evidence references and product acceptance. The Developer performs technical checks, the Tester independent testing, the Reviewer code review, and QA quality assessment. The PO does not assume a missing role.
 
-Git profili: 2026-12-12 kullanıcı onayı. PO yerel Git, görev dalı/worktree, commit, issue açma/güncelleme, push, PR ve CI işlemlerini seçtiği Developer'a atar. F-002 ve F-001 için ek onay: kendi fazında feature başına bir issue, kabul sonrası merge, ilgili issue kapanışı ve yalnız birleşmiş, tüketicisiz görev dalı/worktree temizliği. Koruma ve kalite geçişleri geçerlidir. Kayıt: `Projects/Engineering-Skills-Lab/git-yetkileri.md`.
+Git profile: user approval on 2026-12-12. The PO assigns local Git, task branches/worktrees, commits, issue creation/updates, push, PR and CI operations to a Developer of their choosing. Additional approval for F-002 and F-001: one issue per feature in its own phase, merge after acceptance, closure of the associated issue, and cleanup only of merged task branches/worktrees with no consumers. Protections and quality gates apply. Record: `Projects/Engineering-Skills-Lab/git-yetkileri.md`.
 
-## Hazırlık
+## Preparation
 
-2026-12-12 T0a — Developer Terra, low talep edildi. Repo kökünde Serena Python etkin; Context Mode, RTK ölçümü, Basic Memory proje erişimi, ccusage çevrimdışı raporu ve Git ignore kontrolü başarılı. Bazı model fiyatları eksik. Beads CLI `.beads/embeddeddolt` doğrulandı; MCP veritabanı `NOT SET`, doğrulanana kadar CLI kullan. Yeni worktree'de yeniden doğrula.
+2026-12-12 T0a — Developer Terra, low requested. Serena Python active at repo root; Context Mode, RTK measurement, Basic Memory project access, ccusage offline report and Git ignore check succeeded. Some model prices are missing. Beads CLI `.beads/embeddeddolt` verified; MCP database `NOT SET`, use CLI until verified. Recheck in a new worktree.
 
-Planlama bağlamında RTK, Context Mode ve Basic Memory erişimi görüldü. 2026-12-12 kullanıcı istisnası: ilk Developer yalnız [ortak araç hazırlığını](../agents/skills/agent-sdlc/references/ortak-araclar.md) tamamlayıp kanıtını iletebilir. Mimar ve geliştirme bu hazırlığı bekler. F-002/T4 rehberde PO'ya bırakılan teknik hazırlığı düzeltir. Pilot projelerine veya global ayarlara kurulum yapma.
+RTK, Context Mode and Basic Memory access were observed during planning. User exception on 2026-12-12: the first Developer may only complete [shared tooling preparation](../agents/skills/agent-sdlc/references/shared-tools.md) and provide evidence. Architecture and development wait for this preparation. F-002/T4 corrects technical preparation left to the PO in the guide. Do not install in pilot projects or global settings.
