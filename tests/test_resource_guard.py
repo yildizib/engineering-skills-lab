@@ -84,7 +84,11 @@ class Resources(unittest.TestCase):
         options["fingerprint"] = "b" * 64
         with self.assertRaises(ValueError):
             self.run_job("pass", **options)
-        self.assertEqual(self.run_job("exit(7)", **options)[1], 7)
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            self.run_job("exit(7)", **options)
+
+    def test_nonzero_exit_is_reported(self):
+        self.assertEqual(self.run_job("exit(7)")[1], 7)
 
     def test_cleanup_protects_data_and_other_projects(self):
         result, _ = self.run_job("import os; open(os.environ['TMPDIR']+'/.env','w')", scratch=True)

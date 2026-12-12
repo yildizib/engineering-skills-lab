@@ -35,6 +35,19 @@ def private_dir(path):
     return path
 
 
+def check_unresolved_runs():
+    """Do not infer process death from a released lock or missing PID."""
+    for path in list(STATE.glob("run-*.json")) + list(STATE.glob("v2-run-*.json")):
+        record = json.loads(path.read_text())
+        if not isinstance(record, dict) or record.get("status") not in ("PASS", "FAIL"):
+            raise ValueError("An unfinished or unverifiable run requires reconciliation")
+
+
+def require_verified_transition():
+    """No trusted source yet proves older launchers cannot bypass records."""
+    raise ValueError("Launcher transition is not verified")
+
+
 @contextmanager
 def reservation():
     private_dir(HOME)
@@ -49,6 +62,7 @@ def reservation():
             record = json.loads(path.read_text())
             if not isinstance(record, dict) or record.get("status") != "CLOSED":
                 raise ValueError("An unresolved capacity reservation requires reconciliation")
+        check_unresolved_runs()
         yield fd
     finally:
         os.close(fd)

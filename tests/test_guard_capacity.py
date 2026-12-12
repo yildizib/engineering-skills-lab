@@ -11,6 +11,12 @@ from scripts import guard_capacity as capacity
 from scripts import resource_guard as v1
 
 
+class TransitionTests(unittest.TestCase):
+    def test_no_production_transition_evidence_source_exists(self):
+        with self.assertRaisesRegex(ValueError, "transition"):
+            v1.require_verified_transition()
+
+
 class CapacityTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -18,7 +24,8 @@ class CapacityTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.home = self.root / "lab"
         for item in (patch.object(v1, "HOME", self.home),
-                     patch.object(v1, "STATE", self.home / "state")):
+                     patch.object(v1, "STATE", self.home / "state"),
+                     patch.object(v1, "require_verified_transition")):
             item.start()
             self.addCleanup(item.stop)
         self.usage = patch.object(v1.shutil, "disk_usage")
@@ -33,6 +40,7 @@ class CapacityTests(unittest.TestCase):
         env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(self.home),
                    PYTHONDONTWRITEBYTECODE="1")
         program = ("import sys\nfrom scripts import guard_capacity as c\n"
+                   "c.v1.require_verified_transition=lambda:None  # fixture only\n"
                    "lease=c.reserve(sys.argv[1],(),lambda *args:True)\n"
                    "print('ready',flush=True)\nsys.stdin.readline()\n"
                    "c.finish(lease,lambda:True)\n")
@@ -136,6 +144,31 @@ class CapacityTests(unittest.TestCase):
                                        "open(%r,'w').close()" % str(marker)],
                          lambda *args: True)
         self.assertFalse(marker.exists())
+
+    def test_unverified_transition_blocks_capacity_before_writes(self):
+        with patch.object(v1, "require_verified_transition",
+                          side_effect=ValueError("Launcher transition is not verified")):
+            with self.assertRaisesRegex(ValueError, "transition"):
+                self.reserve()
+        self.assertFalse(self.home.exists())
+
+    def test_unresolved_v1_and_v2_run_records_block_both_admissions(self):
+        v1.private_dir(self.home)
+        v1.private_dir(v1.STATE)
+        for name, content in (("run-old.json", '{"status":"RUNNING"}'),
+                              ("v2-run-new.json", '{"status":"UNKNOWN"}'),
+                              ("run-corrupt.json", "{")):
+            with self.subTest(name=name):
+                path = v1.STATE / name
+                path.write_text(content)
+                try:
+                    with self.assertRaises(ValueError):
+                        self.reserve()
+                    with self.assertRaises(ValueError):
+                        with v1.reservation():
+                            self.fail("Unresolved run must block heavy admission")
+                finally:
+                    path.unlink()
 
 
 if __name__ == "__main__":

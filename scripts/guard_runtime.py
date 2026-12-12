@@ -42,10 +42,7 @@ def load_ledger(path):
 
 def check_open_runs():
     """Never infer that an unfinished v1 or v2 run is stale."""
-    for path in list(v1.STATE.glob("run-*.json")) + list(v1.STATE.glob("v2-run-*.json")):
-        record = json.loads(path.read_text())
-        if not isinstance(record, dict) or record.get("status") not in ("PASS", "FAIL"):
-            raise ValueError("An unfinished or unverifiable run requires reconciliation")
+    v1.check_unresolved_runs()
 
 
 def run(request, command, peak_gib, volumes=(), approval=None, now=None,
@@ -63,6 +60,10 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
         return {"decision": "DENY", "reason": "missing_trusted_request_or_command"}
     if not callable(verify_no_handoff) or verify_no_handoff(tuple(command)) is not True:
         return {"decision": "DENY", "reason": "unverified_process_containment"}
+    try:
+        v1.require_verified_transition()
+    except ValueError:
+        return {"decision": "DENY", "reason": "unverified_launcher_transition"}
     try:
         process_source = guard_process.MacProcessSource()
     except OSError:

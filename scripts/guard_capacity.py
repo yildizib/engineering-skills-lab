@@ -79,6 +79,7 @@ def reserve(kind, requirements, verify):
     requirements = tuple(requirements)
     if kind not in LIMITS or not callable(verify) or verify(kind, requirements) is not True:
         raise ValueError("Unverified capacity request")
+    v1.require_verified_transition()
     v1.private_dir(v1.HOME)
     v1.private_dir(v1.STATE)
     fd = os.open(v1.STATE / "heavy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -89,6 +90,7 @@ def reserve(kind, requirements, verify):
             raise ValueError("Heavy operation is active") from None
         targets = targets_for(requirements)
         with records_lock():
+            v1.check_unresolved_runs()
             active = records()
             if sum(record["kind"] == kind for record in active) >= LIMITS[kind]:
                 raise ValueError("Capacity slot is unavailable")

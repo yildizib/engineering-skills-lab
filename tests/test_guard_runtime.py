@@ -23,6 +23,7 @@ class RuntimeBoundary(unittest.TestCase):
         self.home = self.root / "lab"
         for item in (patch.object(v1, "HOME", self.home),
                      patch.object(v1, "STATE", self.home / "state"),
+                     patch.object(v1, "require_verified_transition"),
                      patch.object(tempfile, "tempdir", str(self.root))):
             item.start()
             self.addCleanup(item.stop)
@@ -57,6 +58,14 @@ class RuntimeBoundary(unittest.TestCase):
         self.assertEqual(self.execute(replace(self.request, native_permission="deny"))["reason"],
                          "native_denial")
         self.assertFalse(self.marker.exists())
+
+    def test_unverified_transition_blocks_before_execution(self):
+        with patch.object(v1, "require_verified_transition",
+                          side_effect=ValueError("unverified")):
+            result = self.execute()
+        self.assertEqual(result["reason"], "unverified_launcher_transition")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.home.exists())
 
     def test_verified_fixture_runs_once_and_duplicate_cannot_run_again(self):
         result = self.execute()
