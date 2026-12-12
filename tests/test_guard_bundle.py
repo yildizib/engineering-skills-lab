@@ -1,0 +1,149 @@
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from scripts import guard_bundle as bundle
+from scripts import resource_guard as v1
+
+
+class BundleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.root = self.base / "engineering-skills-lab" / "offline-bundles" / ("a" * 32)
+        self.root.mkdir(mode=0o700, parents=True)
+        self.settings = self.base / "client-settings"
+        self.launcher = self.base / "launcher"
+        self.settings.write_bytes(b"unchanged settings")
+        self.launcher.write_bytes(b"unchanged launcher")
+        for item in (patch.object(tempfile, "tempdir", str(self.base)),
+                     patch.object(v1, "HOME", self.base / "lab-home"),
+                     patch.object(v1, "disk_limits", return_value=(10, 5)),
+                     patch.object(bundle.os, "fstatvfs", return_value=SimpleNamespace(
+                         f_bavail=100 * v1.GIB, f_frsize=1, f_blocks=400 * v1.GIB))):
+            item.start()
+            self.addCleanup(item.stop)
+        self.verify = lambda action, root, identity: True
+
+    def test_stage_repeat_integrity_and_read_only_doctor(self):
+        identifier = bundle.stage(self.root, self.verify)
+        self.assertEqual(bundle.stage(self.root, self.verify), identifier)
+        root = self.root / "bundles" / identifier
+        self.assertTrue(all((root / name).is_file() for name in bundle.FILES))
+        before = sorted((str(p.relative_to(self.root)), p.stat().st_mtime_ns)
+                        for p in self.root.rglob("*"))
+        report = bundle.doctor(self.root, identifier, "OpenCode", "fixture", "config", "tool",
+                               verify=self.verify)
+        self.assertEqual((report["integrity"], report["registration"], report["activation"],
+                          report["last_verified_probe"]), ("VERIFIED", "UNKNOWN", "UNKNOWN", "UNKNOWN"))
+        self.assertEqual(before, sorted((str(p.relative_to(self.root)), p.stat().st_mtime_ns)
+                                        for p in self.root.rglob("*")))
+        self.assertEqual(self.settings.read_bytes(), b"unchanged settings")
+        self.assertEqual(self.launcher.read_bytes(), b"unchanged launcher")
+
+    def test_partial_stage_can_resume_without_overwrite(self):
+        real = bundle._atomic_create
+        calls = 0
+        def interrupt(path, data):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("fixture interruption")
+            return real(path, data)
+        with patch.object(bundle, "_atomic_create", side_effect=interrupt):
+            with self.assertRaises(OSError):
+                bundle.stage(self.root, self.verify)
+        identifier = bundle.stage(self.root, self.verify)
+        self.assertEqual(bundle.stage(self.root, self.verify), identifier)
+
+    def test_concurrent_edit_or_active_consumer_prevents_rollback(self):
+        identifier = bundle.stage(self.root, self.verify)
+        preview = bundle.preview_rollback(self.root, identifier, self.verify)
+        target = self.root / "bundles" / identifier / bundle.FILES[0]
+        target.write_bytes(b"user edit")
+        with self.assertRaises(ValueError):
+            bundle.rollback(self.root, preview, self.verify)
+        self.assertEqual(target.read_bytes(), b"user edit")
+        with self.assertRaises(ValueError):
+            bundle.stage(self.root, self.verify)
+        with self.assertRaisesRegex(ValueError, "Unverified"):
+            bundle.rollback(self.root, preview, lambda *args: False)
+
+    def test_rollback_resumes_and_preserves_lock_and_receipt(self):
+        identifier = bundle.stage(self.root, self.verify)
+        preview = bundle.preview_rollback(self.root, identifier, self.verify)
+        real = Path.unlink
+        calls = 0
+        def interrupt(path, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 3:
+                raise OSError("fixture interruption")
+            return real(path, *args, **kwargs)
+        with patch.object(Path, "unlink", interrupt):
+            with self.assertRaises(OSError):
+                bundle.rollback(self.root, preview, self.verify)
+        self.assertEqual(bundle.rollback(self.root, preview, self.verify), "ROLLED_BACK")
+        self.assertEqual(bundle.rollback(self.root, preview, self.verify), "ROLLED_BACK")
+        self.assertTrue((self.root / ".bundle.lock").is_file())
+        self.assertEqual(len(list(self.root.glob(".rollback-*.json"))), 1)
+
+    def test_root_authority_symlinks_and_disk_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "outside"):
+            bundle.stage(self.base, self.verify)
+        with self.assertRaisesRegex(ValueError, "Unverified"):
+            bundle.stage(self.root)
+        with patch.object(bundle.os, "fstatvfs", return_value=SimpleNamespace(
+                f_bavail=1, f_frsize=1, f_blocks=400 * v1.GIB)):
+            with self.assertRaisesRegex(ValueError, "disk"):
+                bundle.stage(self.root, self.verify)
+        (self.root / "bundles").symlink_to(self.base, target_is_directory=True)
+        with self.assertRaises(OSError):
+            bundle.stage(self.root, self.verify)
+        self.assertEqual(self.launcher.read_bytes(), b"unchanged launcher")
+
+    def test_two_concurrent_stages_and_corrupt_doctor(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            identifiers = list(pool.map(lambda _: bundle.stage(self.root, self.verify), range(2)))
+        self.assertEqual(identifiers[0], identifiers[1])
+        target = self.root / "bundles" / identifiers[0] / bundle.FILES[0]
+        target.write_bytes(b"corrupt")
+        report = bundle.doctor(self.root, identifiers[0], "Codex", "1", "config", "tool",
+                               verify=self.verify)
+        self.assertEqual(report["integrity"], "DEGRADED")
+        self.assertEqual(report["activation"], "UNKNOWN")
+
+    def test_consumer_appearing_after_preview_is_rechecked(self):
+        identifier = bundle.stage(self.root, self.verify)
+        preview = bundle.preview_rollback(self.root, identifier, self.verify)
+        calls = 0
+        def consumer_appears(action, root, identity):
+            nonlocal calls
+            calls += 1
+            return calls < 3
+        with self.assertRaisesRegex(ValueError, "ownership changed"):
+            bundle.rollback(self.root, preview, consumer_appears)
+        self.assertTrue((self.root / "bundles" / identifier / "manifest.json").exists())
+
+    def test_staged_adapter_uses_its_staged_bridge_offline(self):
+        identifier = bundle.stage(self.root, self.verify)
+        adapter = self.root / "bundles" / identifier / "adapters/opencode/index.mjs"
+        code = ("import {pathToFileURL} from 'node:url';"
+                "const m=await import(pathToFileURL(process.argv[1]));"
+                "const a=m.createAdapter();await a.permission({effect:'allow'});"
+                "console.log(a.records()[0].reason)")
+        result = subprocess.run(["node", "--input-type=module", "-e", code, str(adapter)],
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "unverified_identity")
+        self.assertEqual(self.settings.read_bytes(), b"unchanged settings")
+
+
+if __name__ == "__main__":
+    unittest.main()
