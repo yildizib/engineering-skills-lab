@@ -54,26 +54,16 @@ def records():
     return result
 
 
-def targets_for(requirements):
-    """Combine distinct output requirements on the same filesystem once."""
-    targets = {}
+def _pin_targets(requirements):
+    """Pin every name before grouping its reservation by filesystem."""
+    targets, pinned, sizes = {}, [], []
     seen = set()
-    for path, size in requirements:
-        path = Path(path).resolve(strict=True)
-        if not path.is_dir() or path in seen or type(size) is not int or size < 0:
-            raise ValueError("Invalid or duplicate capacity target")
-        seen.add(path)
-        device = str(path.stat().st_dev)
-        if device not in targets:
-            targets[device] = [path, 0]
-        targets[device][1] += size
-    return targets
-
-
-def _pin_targets(targets):
-    pinned = []
     try:
-        for device, (path, _) in targets.items():
+        for path, size in requirements:
+            path = Path(path).absolute()
+            if path in seen or type(size) is not int or size < 0:
+                raise ValueError("Invalid or duplicate capacity target")
+            seen.add(path)
             before = path.lstat()
             fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
             try:
@@ -83,11 +73,16 @@ def _pin_targets(targets):
                 raise
             target = (path, fd, info.st_dev, info.st_ino)
             pinned.append(target)
-            if ((before.st_dev, before.st_ino) != (info.st_dev, info.st_ino)
-                    or str(info.st_dev) != device):
+            sizes.append(size)
+            if (before.st_dev, before.st_ino) != (info.st_dev, info.st_ino):
                 raise ValueError("Capacity target changed")
             guard_runtime._check_target(target)
-        return tuple(pinned)
+        for target, size in zip(pinned, sizes):
+            device = str(target[2])
+            if device not in targets:
+                targets[device] = [target, 0]
+            targets[device][1] += size
+        return tuple(pinned), targets
     except BaseException:
         for _, fd, _, _ in pinned:
             os.close(fd)
@@ -114,8 +109,7 @@ def reserve(kind, requirements, verify):
             fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Heavy operation is active") from None
-        targets = targets_for(requirements)
-        pinned = _pin_targets(targets)
+        pinned, targets = _pin_targets(requirements)
         with records_lock():
             v1.check_unresolved_runs()
             active = records()
@@ -124,7 +118,7 @@ def reserve(kind, requirements, verify):
             if any(set(targets) & set(record["devices"]) for record in active):
                 raise ValueError("Filesystem reservation is uncertain")
             floor, percent = v1.disk_limits()
-            for target, (_, peak) in zip(pinned, targets.values()):
+            for target, peak in targets.values():
                 guard_runtime._check_target(target)
                 total, free = guard_runtime._disk_usage_fd(target[1])
                 guard_runtime._check_target(target)

@@ -186,6 +186,47 @@ class RuntimeBoundary(unittest.TestCase):
         record = json.loads(next(v1.STATE.glob("v2-run-*")).read_text())
         self.assertEqual((record["status"], record["launched"]), ("FAIL", False))
 
+    def test_final_approval_verifier_cannot_swap_target(self):
+        target = self.root / "disk-target"
+        target.mkdir()
+        request = replace(self.request, requested_bytes=1_000_000_001)
+        approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                     request.requested_bytes, int(time.time()) + 100,
+                                     "fixture", "user", 1)
+        calls = []
+        def verify(value):
+            calls.append(value)
+            if len(calls) == 3:
+                target.rename(self.root / "original-target")
+                target.mkdir()
+            return True
+        with patch.object(runtime.Path, "cwd", return_value=target):
+            result = self.execute(request, approval=approval, verify_user_approval=verify)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(result["reason"], "disk_target_changed")
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())["charged"], 0)
+
+    def test_approval_expiry_after_last_target_recheck_blocks_dispatch(self):
+        request = replace(self.request, requested_bytes=1_000_000_001)
+        approval = contract.Approval("project", "parent", "download", "fixture", "1",
+                                     request.requested_bytes, 150, "fixture", "user", 1)
+        clock, verified = [100], []
+        check = runtime._check_target
+        def verify(value):
+            verified.append(value)
+            return True
+        def check_and_expire(target):
+            check(target)
+            if len(verified) == 3:
+                clock[0] = 150
+        with patch.object(runtime.time, "time", side_effect=lambda: clock[0]), \
+             patch.object(runtime, "_check_target", side_effect=check_and_expire):
+            result = self.execute(request, approval=approval, verify_user_approval=verify)
+        self.assertEqual(result["decision"], "REQUIRE_APPROVAL")
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(json.loads(next(v1.STATE.glob("v2-budget-*")).read_text())["charged"], 0)
+
     def test_disk_denial_does_not_charge_budget_or_launch(self):
         self.fd_disk.return_value = (512 * v1.GIB, 25 * v1.GIB)
         self.assertEqual(self.execute()["reason"], "disk_budget")

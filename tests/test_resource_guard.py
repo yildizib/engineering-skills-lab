@@ -67,8 +67,14 @@ class Resources(unittest.TestCase):
             self.run_job("pass", peak_gib=-1)
 
     def test_other_session_cannot_start_until_owner_exits(self):
-        command = [sys.executable, guard.__file__, "run", "--task", "other", "--peak-gib", "1",
-                   "--", sys.executable, "-c", "open('executed', 'w')"]
+        script = ("import argparse,importlib.util,sys\n"
+                  "s=importlib.util.spec_from_file_location('g',sys.argv[1]);"
+                  "g=importlib.util.module_from_spec(s);s.loader.exec_module(g)\n"
+                  "a=argparse.Namespace(command=[sys.executable,'-c',\"open('executed','w')\"],"
+                  "task='other',peak_gib=1,artifact=None,image=None,fingerprint=None,"
+                  "volume=[],download=False,scratch=False)\n"
+                  "g.execute(a,verify_quiescent=lambda *args:'b'*64)\n")
+        command = [sys.executable, "-B", "-c", script, guard.__file__]
         with guard.reservation():
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertIn("active", result.stderr)
@@ -307,7 +313,7 @@ class Resources(unittest.TestCase):
             "time.sleep(0.1)\n"], task="fixture", scratch=False, volume=[], peak_gib=1,
             artifact=Path("missing"), image=None, fingerprint="a" * 64, download=False)
         with self.assertRaisesRegex(ValueError, "quiescence is unverified"):
-            guard.execute(args)
+            guard.execute(args, verify_quiescent=lambda *args: None)
         path = next(guard.STATE.glob("run-*.json"))
         record = json.loads(path.read_text())
         self.assertEqual((record["status"], record["output_failure"]), ("UNKNOWN", "missing"))
@@ -373,6 +379,34 @@ class Resources(unittest.TestCase):
             with guard.reservation(verify_legacy_release=lambda *args: True):
                 self.fail("Changed original record must invalidate evidence")
 
+    def test_interrupted_evidence_publication_retries_without_clobber(self):
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        (guard.STATE / "heavy.lock").touch(mode=0o600)
+        identifier = "e" * 32
+        path = guard.STATE / ("run-" + identifier + ".json")
+        path.write_text(json.dumps({"run": identifier, "project": "fixture", "task": "work",
+                                    "pid": 123, "status": "UNKNOWN", "unverified": True}))
+        sidecar = guard.STATE / ("legacy-output-" + identifier + ".json")
+        with patch.object(guard.os, "fsync", side_effect=OSError("interrupted write")):
+            with self.assertRaisesRegex(OSError, "interrupted write"):
+                guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64)
+        self.assertFalse(sidecar.exists())
+        with patch.object(guard.os, "link", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64)
+        self.assertFalse(sidecar.exists())
+        self.assertEqual(guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64),
+                         "RECONCILED")
+        competing = sidecar.read_bytes()
+        self.assertEqual(guard.reconcile_legacy_output(identifier, lambda *args: "c" * 64),
+                         "RECONCILED")
+        self.assertEqual(sidecar.read_bytes(), competing)
+        sidecar.write_text("foreign")
+        with self.assertRaisesRegex(ValueError, "Unverifiable"):
+            guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64)
+        self.assertEqual(sidecar.read_text(), "foreign")
+
     def test_boolean_claim_does_not_prove_no_handoff(self):
         args = argparse.Namespace(command=[sys.executable, "-c", "pass"], task="fixture",
                                   scratch=False, volume=[], peak_gib=1, artifact=None,
@@ -381,6 +415,15 @@ class Resources(unittest.TestCase):
         self.assertEqual((result["status"], code), ("UNKNOWN", 2))
         with self.assertRaisesRegex(ValueError, "reconciliation"):
             self.run_job("pass")
+
+    def test_unrelated_historical_terminal_records_do_not_require_legacy_reconciliation(self):
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        for index, record in enumerate(({"status": "PASS"}, {"status": "FAIL", "child_exit_code": 1},
+                                        {"status": "FAIL"})):
+            (guard.STATE / ("run-" + ("%032x" % index) + ".json")).write_text(json.dumps(record))
+        with guard.reservation():
+            pass
 
     def test_ambiguous_record_has_actionable_status_but_no_output_recovery(self):
         guard.private_dir(guard.HOME)

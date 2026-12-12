@@ -248,6 +248,17 @@ def run(request, command, peak_gib, volumes=(), approval=None, now=None,
                 _not_launched(path, record, ledger_path, ledger, request_key, approval_key,
                               "approval_expired_before_launch")
                 return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
+            try:
+                for target in targets:
+                    _check_target(target)
+            except (OSError, ValueError):
+                _not_launched(path, record, ledger_path, ledger, request_key, approval_key,
+                              "disk_target_changed")
+                return {"decision": "DENY", "reason": "disk_target_changed"}
+            if approval_needed and int(time.time()) >= approval.expires_at:
+                _not_launched(path, record, ledger_path, ledger, request_key, approval_key,
+                              "approval_expired_before_launch")
+                return {"decision": "REQUIRE_APPROVAL", "reason": "verified_user_approval_required"}
             process = subprocess.Popen(command, pass_fds=(fd,), start_new_session=True)
             record["child_pid"] = process.pid
             identity = guard_process.capture(process, process_source)

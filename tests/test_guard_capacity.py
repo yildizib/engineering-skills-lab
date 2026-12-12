@@ -81,11 +81,13 @@ class CapacityTests(unittest.TestCase):
     def test_devices_deduplicated_and_ambiguous_overlap_deferred(self):
         other = self.root / "other"
         other.mkdir()
-        grouped = capacity.targets_for(((self.root, 4), (other, 6)))
+        pinned, grouped = capacity._pin_targets(((self.root, 4), (other, 6)))
+        for target in pinned:
+            os.close(target[1])
         self.assertEqual(len(grouped), 1)
         self.assertEqual(next(iter(grouped.values()))[1], 10)
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            capacity.targets_for(((self.root, 1), (self.root, 2)))
+            capacity._pin_targets(((self.root, 1), (self.root, 2)))
         first = self.reserve(requirements=((self.root, 1),))
         try:
             with self.assertRaisesRegex(ValueError, "uncertain"):
@@ -93,9 +95,9 @@ class CapacityTests(unittest.TestCase):
             def synthetic_pin(targets):
                 fd = os.open(other, os.O_RDONLY | os.O_DIRECTORY)
                 info = os.fstat(fd)
-                return ((other, fd, info.st_dev, info.st_ino),)
-            with patch.object(capacity, "targets_for", return_value={"987654": [other, 1]}), \
-                 patch.object(capacity, "_pin_targets", side_effect=synthetic_pin):
+                target = (other, fd, info.st_dev, info.st_ino)
+                return (target,), {"987654": [target, 1]}
+            with patch.object(capacity, "_pin_targets", side_effect=synthetic_pin):
                 second = self.reserve(requirements=((other, 1),))
             self.assertEqual(capacity.finish(second, lambda: True), "CLOSED")
         finally:
@@ -125,6 +127,24 @@ class CapacityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "target changed"):
             self.reserve(requirements=((target, 1),))
         self.assertFalse(list(v1.STATE.glob("capacity-*.json")))
+
+    def test_second_same_device_target_swap_before_spawn_is_rejected(self):
+        first, second = self.root / "first", self.root / "second"
+        first.mkdir()
+        second.mkdir()
+        marker = self.root / "marker"
+        original_reserve = capacity.reserve
+        def reserve(*args):
+            lease = original_reserve(*args)
+            second.rename(self.root / "old-second")
+            second.mkdir()
+            return lease
+        command = [sys.executable, "-c", "from pathlib import Path;Path(%r).touch()" % str(marker)]
+        with patch.object(capacity, "reserve", side_effect=reserve):
+            with self.assertRaisesRegex(ValueError, "target changed"):
+                capacity.run("light", ((first, 1), (second, 1)), command,
+                             lambda *args: True, verify_no_handoff=lambda *args: True)
+        self.assertFalse(marker.exists())
 
     def test_unknown_lease_blocks_v1_after_shared_lock_released(self):
         lease = self.reserve()

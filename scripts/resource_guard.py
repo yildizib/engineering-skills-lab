@@ -42,7 +42,7 @@ def check_unresolved_runs(verify_legacy_release=None, lock_fd=None):
         data, _ = _read_owned_record(path)
         record = json.loads(data)
         if (not isinstance(record, dict) or
-                (record.get("status") not in ("PASS", "FAIL")
+                ((record.get("status") not in ("PASS", "FAIL") or _ambiguous_terminal(path, record))
                  and not _trusted_legacy_release(path, data, record, verify_legacy_release, lock_fd))):
             raise ValueError("An unfinished or unverifiable run requires reconciliation")
     for path in STATE.glob("transition-*.json"):
@@ -63,10 +63,22 @@ def _read_owned_record(path):
         os.close(fd)
 
 
+def _ambiguous_terminal(path, record):
+    return (re.fullmatch(r"run-[a-f0-9]{32}\.json", path.name) is not None
+            and record.get("status") == "FAIL"
+            and record.get("child_exit_code") == 0
+            and "quiescence_evidence" not in record)
+
+
+def _legacy_output_failure(path, record):
+    return (record.get("status") == "UNKNOWN"
+            and (record.get("unverified") is True
+                 or record.get("output_failure") in ("missing", "unchanged"))) or _ambiguous_terminal(path, record)
+
+
 def _verified_legacy_release(path, original, record):
     if (not re.fullmatch(r"run-[a-f0-9]{32}\.json", path.name)
-            or record.get("status") != "UNKNOWN"
-            or not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))):
+            or not _legacy_output_failure(path, record)):
         return False
     sidecar = STATE / ("legacy-output-" + path.name[4:])
     try:
@@ -144,8 +156,7 @@ def reconcile_legacy_output(run_id, verify=None):
         data, identity = _read_owned_record(path)
         record = json.loads(data)
         if (not isinstance(record, dict) or record.get("run") != run_id
-                or record.get("status") != "UNKNOWN"
-                or not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))
+                or not _legacy_output_failure(path, record)
                 or type(record.get("pid")) is not int or record["pid"] <= 0
                 or not isinstance(record.get("project"), str) or not record["project"]
                 or not isinstance(record.get("task"), str) or not record["task"]):
@@ -165,16 +176,20 @@ def reconcile_legacy_output(run_id, verify=None):
         sidecar = STATE / ("legacy-output-" + run_id + ".json")
         payload = {"version": 1, "run": run_id, "record_sha256": hashlib.sha256(data).hexdigest(),
                    "evidence": reference}
+        temporary = STATE / (".legacy-output-" + uuid.uuid4().hex + ".tmp")
+        output = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
-            output = os.open(sidecar, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        except FileExistsError:
-            if _verified_legacy_release(path, data, record):
-                return "RECONCILED"
-            raise ValueError("Unverifiable legacy evidence") from None
-        with os.fdopen(output, "w") as stream:
-            json.dump(payload, stream, sort_keys=True)
-            stream.flush()
-            os.fsync(stream.fileno())
+            with os.fdopen(output, "w") as stream:
+                json.dump(payload, stream, sort_keys=True)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(temporary, sidecar)
+            except FileExistsError:
+                if not _verified_legacy_release(path, data, record):
+                    raise ValueError("Unverifiable legacy evidence") from None
+        finally:
+            temporary.unlink(missing_ok=True)
         directory = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             os.fsync(directory)
@@ -197,8 +212,7 @@ def legacy_output_status(run_id):
     if _verified_legacy_release(path, data, record):
         return {"run": run_id, "status": "EVIDENCE_RECORDED",
                 "retry": "A trusted host must revalidate evidence and quiescence at admission."}
-    if (record.get("status") != "UNKNOWN" or
-            not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))):
+    if not _legacy_output_failure(path, record):
         return {"run": run_id, "status": "BLOCKED",
                 "missing_evidence": "record is not a supported legacy output failure",
                 "retry": "Retain the hold and seek owner-specific reconciliation."}
@@ -431,6 +445,8 @@ def execute(args, verify_quiescent=None, verify_legacy_release=None):
     if args.fingerprint is not None and not re.fullmatch("[a-f0-9]{64}", args.fingerprint):
         raise ValueError("Input fingerprint must be SHA-256")
     task_id(args.task)
+    if not callable(verify_quiescent):
+        raise ValueError("F-001 execution unavailable without trusted quiescence verification")
     with reservation(verify_legacy_release=verify_legacy_release) as fd:
         project = project_id()
         if args.fingerprint:

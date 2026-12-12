@@ -102,9 +102,64 @@ class Installation(unittest.TestCase):
         self.assertEqual({p.stem for p in (self.project / ".opencode/commands").glob("*.md")}, ROLES)
         self.assertFalse((self.project / "docs/quality-profile.md").exists())
 
-    def test_installed_v1_output_failure_does_not_block_other_projects(self):
+    def test_original_v1_install_and_inert_candidate_preserve_ordinary_workflows(self):
+        baseline = "55657bd66e81181735733943fc7e7e8a4a774d7d"
+        history = Path(os.environ.get("F001_BASELINE_REPO", LAB))
+        originals = {}
+        for relative in ("install.sh", "scripts/install.py", "scripts/resource_guard.py"):
+            originals[relative] = subprocess.check_output(
+                ["git", "show", baseline + ":" + relative], cwd=history)
+            (self.source / relative).write_bytes(originals[relative])
         self.install()
         guard = self.home / ".engineering-skills-lab/bin/resource-guard"
+        lab_home = guard.parents[1]
+        config = lab_home / "config/resources.json"
+        config.parent.mkdir()
+        config.write_text('{"min_free_gib":10,"min_free_percent":5}\n')
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(lab_home))
+
+        def workflows(phase):
+            for index, project in enumerate((self.project, self.neighbor)):
+                marker = project / (phase + "-marker")
+                command = [str(guard), "run", "--task", "fixture", "--peak-gib", "0.001", "--",
+                           sys.executable, "-c", "from pathlib import Path;Path(%r).write_text('ok')" % str(marker)]
+                result = subprocess.run(command, cwd=project, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertEqual(marker.read_text(), "ok")
+                self.assertEqual(json.loads(result.stdout)["status"], "PASS")
+        workflows("baseline")
+        before = snapshot(lab_home)
+        old_link = os.readlink(guard)
+        for relative in originals:
+            shutil.copy2(LAB / relative, self.source / relative)
+        self.install()
+        self.assertEqual(guard.read_bytes(), originals["scripts/resource_guard.py"])
+        self.assertEqual(os.readlink(guard), old_link)
+        self.assertEqual(snapshot(lab_home), before)
+        staged = self.base / "inactive-f001.py"
+        shutil.copy2(LAB / "scripts/resource_guard.py", staged)
+        self.assertEqual(snapshot(lab_home), before)
+        staged.unlink()
+        self.assertEqual(snapshot(lab_home), before)
+        workflows("after")
+
+    def test_candidate_cli_refuses_before_creating_state_or_process(self):
+        home = self.base / "inactive-candidate-home"
+        marker = self.project / "should-not-exist"
+        command = [sys.executable, "-B", str(self.source / "scripts/resource_guard.py"),
+                   "run", "--task", "fixture", "--peak-gib", "1", "--", sys.executable, "-c",
+                   "from pathlib import Path;Path(%r).touch()" % str(marker)]
+        result = subprocess.run(command, cwd=self.project, capture_output=True, text=True,
+                                env=dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(home)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unavailable", result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertFalse(home.exists())
+
+    def test_candidate_proven_output_failure_does_not_block_other_projects(self):
+        self.install()
+        guard = self.source / "scripts/resource_guard.py"
+        lab_home = self.home / ".engineering-skills-lab"
         script = (
             "import argparse,importlib.util,sys\n"
             "from pathlib import Path\n"
@@ -118,7 +173,7 @@ class Installation(unittest.TestCase):
             " result=g.execute(a,verify_quiescent=lambda record,result:'f'*64);print(result[1])\n"
             "except ValueError as e:\n print(str(e))\n"
         )
-        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1]), PYTHONPATH="")
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(lab_home), PYTHONPATH="")
         for project in (self.project, self.neighbor):
             (project / "missing").unlink(missing_ok=True)
         failed = subprocess.run([sys.executable, "-B", "-c", script, str(guard), "bad"],
@@ -131,18 +186,19 @@ class Installation(unittest.TestCase):
         after = subprocess.run([sys.executable, "-B", "-c", script, str(guard), "ok"],
                                cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
         self.assertEqual(after.stdout.strip(), "0")
-        records = [json.loads(p.read_text()) for p in (guard.parents[1] / "state").glob("run-*.json")]
+        records = [json.loads(p.read_text()) for p in (lab_home / "state").glob("run-*.json")]
         self.assertEqual(sorted(record["status"] for record in records), ["FAIL", "FAIL", "PASS"])
 
-    def test_installed_standalone_v1_validates_transition_journals(self):
+    def test_candidate_standalone_validates_transition_journals(self):
         self.install()
-        guard = self.home / ".engineering-skills-lab/bin/resource-guard"
-        state = guard.parents[1] / "state"
+        guard = self.source / "scripts/resource_guard.py"
+        lab_home = self.home / ".engineering-skills-lab"
+        state = lab_home / "state"
         state.mkdir(mode=0o700)
         identifier = "a" * 32
         journal = state / ("transition-" + identifier + ".json")
-        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(guard.parents[1]), PYTHONPATH="")
-        command = [str(guard), "resource", "create", "--task", "fixture", "--kind", "temporary",
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(lab_home), PYTHONPATH="")
+        command = [sys.executable, "-B", str(guard), "resource", "create", "--task", "fixture", "--kind", "temporary",
                    "--identity", "synthetic"]
         closed = {"version": 1, "id": identifier, "status": "ROLLED_BACK",
                   "scope": "b" * 64, "authority": "c" * 64, "rollback_authority": "d" * 64}
@@ -193,10 +249,12 @@ class Installation(unittest.TestCase):
         for relative in ("install.sh", "scripts/install.py", "scripts/resource_guard.py"):
             shutil.copy2(LAB / relative, self.source / relative)
         self.install()
+        self.assertEqual(guard.resolve().read_bytes(), (LAB / "scripts/resource_guard_v1.py").read_bytes())
+        guard = self.source / "scripts/resource_guard.py"
         blocked = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "new"],
                                  cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
         self.assertIn("reconciliation", blocked.stdout)
-        status = subprocess.run([str(guard), "legacy-output-status", "--run", record["run"]],
+        status = subprocess.run([sys.executable, "-B", str(guard), "legacy-output-status", "--run", record["run"]],
                                 cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
         self.assertEqual(json.loads(status.stdout)["status"], "BLOCKED")
         reconcile = (
@@ -216,6 +274,47 @@ class Installation(unittest.TestCase):
         after = subprocess.run([sys.executable, "-B", "-c", run, str(guard), "verified"],
                                cwd=self.neighbor, env=env, text=True, capture_output=True, check=True)
         self.assertEqual(after.stdout.strip(), "0")
+
+    def test_previous_candidate_failed_output_is_preserved_and_requires_proof(self):
+        history = Path(os.environ.get("F001_BASELINE_REPO", LAB))
+        previous = self.base / "previous-guard.py"
+        previous.write_bytes(subprocess.check_output(
+            ["git", "show", "9de8a39:scripts/resource_guard.py"], cwd=history))
+        home = self.base / "legacy-home"
+        env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(home), PYTHONPATH="")
+        runner = (
+            "import argparse,importlib.util,sys\nfrom pathlib import Path\n"
+            "s=importlib.util.spec_from_file_location('g',sys.argv[1]);g=importlib.util.module_from_spec(s);"
+            "s.loader.exec_module(g)\ng.preflight=lambda *a,**k:{'allowed':True}\n"
+            "a=argparse.Namespace(command=[sys.executable,'-c','pass'],task='fixture',scratch=False,"
+            "volume=[],peak_gib=1,artifact=Path('missing'),image=None,fingerprint='a'*64,download=False)\n"
+            "try:g.execute(a)\nexcept ValueError as e:print(e)\n"
+        )
+        old = subprocess.run([sys.executable, "-B", "-c", runner, str(previous)],
+                             cwd=self.project, env=env, capture_output=True, text=True, check=True)
+        self.assertIn("Expected output is missing", old.stdout)
+        path = next((home / "state").glob("run-*.json"))
+        original = path.read_bytes()
+        record = json.loads(original)
+        self.assertEqual((record["status"], record["child_exit_code"]), ("FAIL", 0))
+        staged = self.base / "staged-candidate.py"
+        shutil.copy2(self.source / "scripts/resource_guard.py", staged)
+        staged.unlink()
+        self.assertEqual(path.read_bytes(), original)
+        candidate = self.source / "scripts/resource_guard.py"
+        verification = (
+            "import importlib.util,sys\n"
+            "s=importlib.util.spec_from_file_location('g',sys.argv[1]);g=importlib.util.module_from_spec(s);"
+            "s.loader.exec_module(g)\n"
+            "try:\n with g.reservation():pass\nexcept ValueError:print('blocked')\n"
+            "print(g.reconcile_legacy_output(sys.argv[2],lambda *args:'b'*64))\n"
+            "try:\n with g.reservation():pass\nexcept ValueError:print('still blocked')\n"
+            "with g.reservation(verify_legacy_release=lambda *args:True):print('verified')\n"
+        )
+        result = subprocess.run([sys.executable, "-B", "-c", verification, str(candidate), record["run"]],
+                                cwd=self.neighbor, env=env, capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.splitlines(), ["blocked", "RECONCILED", "still blocked", "verified"])
+        self.assertEqual(path.read_bytes(), original)
 
     def test_codex_only_and_update(self):
         self.install("codex")
@@ -298,7 +397,7 @@ class Installation(unittest.TestCase):
         self.assertEqual(entry.read_text(), "user executable")
         self.assertEqual(snapshot(self.project), before)
         entry.unlink()
-        data = (self.source / "scripts/resource_guard.py").read_bytes()
+        data = (self.source / "scripts/resource_guard_v1.py").read_bytes()
         target = home / "runtime" / ("v1-" + hashlib.sha256(data).hexdigest() + ".py")
         target.write_text("user runtime")
         self.assertIn("Installation conflict", self.install("codex", ok=False))
@@ -418,7 +517,7 @@ class Installation(unittest.TestCase):
         self.install("codex")
         guard = self.home / ".engineering-skills-lab/bin/resource-guard"
         previous = guard.resolve()
-        helper = self.source / "scripts/resource_guard.py"
+        helper = self.source / "scripts/resource_guard_v1.py"
         helper.write_text(helper.read_text() + "\n# revision\n")
         self.install("codex")
         self.assertNotEqual(guard.resolve(), previous)
