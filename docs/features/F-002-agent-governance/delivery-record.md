@@ -4,7 +4,9 @@
 
 ## Current handoff note
 
-**Current handoff — supersedes the earlier status below.** K10 scope approved by the Architect. T5 inventory and the English update to issue #11 are complete. T4 then T6: one Developer on `feat/f-002-agent-governance` at the repo root. Approved Terra medium requested for the cross-file migration and installer upgrade risk. Preserve `mimar` as an invocation identifier, existing approval keys and stored data. No push, PR or CI until a new candidate passes the required gates.
+**Current handoff — 2026-12-13.** T7 Reviewer FAIL on `affd2a46292c8113079eb19a0b704b9f1d26472a`: the quality profile omitted K10 and a delivery placeholder remained untranslated. T4 and T6 reopened. Named regression results and changed-line coverage are required before re-review. T8 awaits both approvals on the replacement candidate. No push, PR or CI before Tester pre-approval.
+
+T4–T6: following Architect scope approval and the English update to #11, Developers translated separate areas and one Developer integrated the candidate on `feat/f-002-agent-governance`. Terra medium requested. Developer reported 15/15 installer and 13/13 Guard tests passing on Darwin arm64, Python 3.9.6. Isolated fresh installation and upgrade from `e853af6` passed; an edited legacy file blocked upgrade without changing project files. Staged Guard returned `[]`; staged whitespace passed. All 113 checked Markdown targets resolved; two template links require the destination work directory. Issue paths were verified. The `coverage` module was unavailable. T8 must establish whether executable production lines changed and, if so, demonstrate at least 80% coverage with counts by language, including relevant subprocesses. Coverage remains unresolved.
 
 T9 on `e853af6219970ade2ef31e817390ad30c864fa32`, 2026-12-12 23:56:13 +03:00: no pre-CI approval. Scenario exercises passed K2, K4–K6, K8 and K9. K1 lacked a complete model table loaded in a new context; K3 lacked a separate PO document change linking evidence; K7 lacked a completed per-criterion acceptance record after reopening. Verify all three and K10 on the replacement candidate. These were evidence gaps, not confirmed runtime failures.
 
@@ -13,6 +15,8 @@ T9 on `e853af6219970ade2ef31e817390ad30c864fa32`, 2026-12-12 23:56:13 +03:00: no
 2026-12-12 — 10/17 leaf tasks complete. [#11](https://github.com/yildizib/engineering-skills-lab/issues/11), base `0262d1e`, target main. T7 and T8 PASS, T9 independent Tester pre-CI assessment. Protection 403; recheck controls in the PR.
 
 ## Candidate history
+
+- `affd2a46292c8113079eb19a0b704b9f1d26472a` — Architect FAIL: task status terminology conflicted, documented legacy resource paths were removed, K10 was absent from final acceptance, and untranslated placeholders remained. Reviewer also found the quality profile omitted K10. Re-review and architectural assessment must use the corrected candidate.
 
 - `e853af6219970ade2ef31e817390ad30c864fa32` — T9, 2026-12-12 23:53:04 +03:00. First Tester: isolated OpenCode installation and 26/26 PASS; K1–K9 UNKNOWN because sample state transitions were not exercised. No CI preliminary approval was given. Missing scenarios assigned to Terra medium on the same candidate.
 
@@ -31,4 +35,4 @@ T9 on `e853af6219970ade2ef31e817390ad30c864fa32`, 2026-12-12 23:56:13 +03:00: no
 
 ## Evidence and final acceptance
 
-K1–K9 pending. For each criterion link expected user behavior, candidate, specialist report, environment, result and validity rationale. Do not alter specialist reports. Record the PO acceptance decision and Developer delivery/closure result separately.
+K1–K10 await independent acceptance. For each criterion link expected user behavior, candidate, specialist report, environment, result and validity rationale. Do not alter specialist reports. Record the PO acceptance decision and Developer delivery/closure result separately.

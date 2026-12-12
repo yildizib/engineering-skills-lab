@@ -11,18 +11,18 @@ Roles are proposed owners; no specialists have been assigned yet. Task separatio
 | T1 | Architect | T0 + T0a | K10 scope PASS: migrate authored content; preserve installed identifiers, persisted keys and user changes | Completed |
 | T2 | Developer | T1 + relevant Git authorization | K5: [#11](https://github.com/yildizib/engineering-skills-lab/issues/11), `feat/f-002-agent-governance`, repo root, base `0262d1e`. Actions 0 workflows; protection/ruleset 403, PR checks to be verified at T10 | Completed |
 | T3 | Developer | T2 | K1–K2, K8: `e8fb000` model guide, editable table, no repeated approval and cost record; installation tests passed | Completed |
-| T4 | Developer | T2 + updated T1 | K3–K4, K7, K9–K10: distinguish user-language chat from English content in all roles and examples | In progress |
+| T4 | Developer | T2 + updated T1 | K10: align quality profile and delivery placeholder with English acceptance criteria | In progress |
 | T5 | Developer | T2 | K5–K6, K10: inventory complete; gh issue edit and gh issue view confirmed English title and K1–K10 in #11 | Completed |
-| T6 | Developer | T3–T5 | K1–K10: migrate current content, preserve compatibility and produce a new fixed candidate | Pending |
-| T7 | Reviewer | T6 | K1–K10: review the new candidate with an independent architectural assessment | Pending |
-| T8 | Developer | T7 | K1–K10: full suite, package checks and upgrade verification on the same candidate | Pending |
-| T9 | Tester | T8 | K1–K10: independently verify both language paths and close K1/K3/K7 evidence gaps before authorizing CI | Pending |
-| T10 | Developer | T9 + authorization | K5–K6: required push, actual PR status via `gh pr create`, `gh pr view` and `gh pr checks`, mandatory CI links or rationale for not applicable | Pending |
-| T11 | Tester | T10 | K1–K10: final report per criterion for the candidate | Pending |
-| T12 | QA | T11 | K1–K10: feature-level assessment | Pending |
-| T13 | PO | T12 | K7–K10: compare user needs to evidence and accept or reopen | Pending |
-| T14 | Developer | T13 + authorization | K5–K6: authorized merge, issue and resource closure results | Pending |
-| T15 | PO | T14 | K1–K9: record closure and handoff to F-001 by reading delivery records without modifying them | Pending |
+| T6 | Developer | T3–T5 | K1–K10: corrected candidate, named regression results and changed-line coverage before review | In progress |
+| T7 | Reviewer | T6 | K1–K10: `affd2a4` Reviewer FAIL; repeat both assessments on the corrected candidate | Blocked |
+| T8 | Developer | T7 | K1–K10: full suite, package checks and upgrade verification on the same candidate | Waiting |
+| T9 | Tester | T8 | K1–K10: independently verify both language paths and close K1/K3/K7 evidence gaps before authorizing CI | Waiting |
+| T10 | Developer | T9 + authorization | K5–K6: required push, actual PR status via `gh pr create`, `gh pr view` and `gh pr checks`, mandatory CI links or rationale for not applicable | Waiting |
+| T11 | Tester | T10 | K1–K10: final report per criterion for the candidate | Waiting |
+| T12 | QA | T11 | K1–K10: feature-level assessment | Waiting |
+| T13 | PO | T12 | K7–K10: compare user needs to evidence and accept or reopen | Waiting |
+| T14 | Developer | T13 + authorization | K5–K6: authorized merge, issue and resource closure results | Waiting |
+| T15 | PO | T14 | K1–K9: record closure and handoff to F-001 by reading delivery records without modifying them | Waiting |
 
 T3–T5 are parallel only if their files and deliveries can be separated. Shared files belong to T6. T6 may only receive integration-ready deliveries awaiting combined evidence. If technical environment preparation is needed after T0, the authorized installation owner provides it; the PO does not execute it.
 

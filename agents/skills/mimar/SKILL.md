@@ -24,7 +24,7 @@ During feature or fix planning, review the Product Owner's draft plan.md in the 
 
 At initial planning, read the target project's existing architecture documentation. Create `docs/architecture/README.md` and `docs/architecture/adr/` or update the existing structure. Briefly describe the main components, their responsibilities, and data flow between them in the README. In the decision index, show each ADR's number, title, current status, and relative link to its file.
 
-Check relevant decisions in every planning effort. If an existing decision is sufficient, give the main agent its link for the work plan. If a new decision affects a component boundary, shared contract, data consistency, or a choice costly to reverse, create a record using the next available number in the form `adr/0001-kisa-baslik.md`. Write the context, options considered, proposed decision, and consequences. Initially mark its status “Proposed”.
+Check relevant decisions in every planning effort. If an existing decision is sufficient, give the main agent its link for the work plan. If a new decision affects a component boundary, shared contract, data consistency, or a choice costly to reverse, create a record using the next available number in the form `adr/0001-short-title.md`. Write the context, options considered, proposed decision, and consequences. Initially mark its status “Proposed”.
 
 When the main agent finalizes the plan, update the approved ADR to “Accepted” and match the status in the README. If an accepted new decision supersedes an old one, preserve the old rationale. Add a link to the new decision in the old record with “Superseded by ADR-XXXX”, and link back from the new record. Update the affected architecture summary and both decision statuses in the README.
 

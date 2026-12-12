@@ -19,6 +19,19 @@ NEW_RESOURCES = (
     "agent-sdlc/references/memory.md",
     "agent-sdlc/references/delivery-contract.md",
 )
+LEGACY_RESOURCES = {
+    "assets/teslim-kaydi.md": "delivery-record.md",
+    "references/docker-yonetimi.md": "docker-management.md",
+    "references/git-hijyeni.md": "git-hygiene.md",
+    "references/hafiza.md": "memory.md",
+    "references/kalite-gecisleri.md": "quality-gates.md",
+    "references/kapanis-temizlik.md": "resource-closure.md",
+    "references/kaynak-yonetimi.md": "resource-management.md",
+    "references/model-secimi.md": "model-selection.md",
+    "references/ortak-araclar.md": "shared-tools.md",
+    "references/teslim-sozlesmesi.md": "delivery-contract.md",
+    "references/yonetisim-ve-git.md": "governance-and-git.md",
+}
 
 
 def snapshot(root):
@@ -71,6 +84,10 @@ class Installation(unittest.TestCase):
             self.assertEqual({p.name for p in skills.iterdir()}, ROLES)
             self.assertTrue(all((skills / r / "SKILL.md").is_file() for r in ROLES))
             self.assertIn("Current handoff note", (skills / "agent-sdlc/assets/delivery-record.md").read_text())
+            for legacy, target in LEGACY_RESOURCES.items():
+                forwarder = skills / "agent-sdlc" / legacy
+                self.assertIn(f"]({target})", forwarder.read_text())
+                self.assertTrue((forwarder.parent / target).is_file())
             for resource in NEW_RESOURCES:
                 self.assertEqual((skills / resource).read_bytes(),
                                  (LAB / "agents/skills" / resource).read_bytes())
@@ -103,24 +120,31 @@ class Installation(unittest.TestCase):
         resources = self.source / "agents/skills/agent-sdlc/references"
         current = resources / "model-selection.md"
         legacy = resources / "model-secimi.md"
+        forwarder = legacy.read_bytes()
+        legacy.unlink()
         current.rename(legacy)
         self.install("codex")
         installed = self.project / ".agents/skills/agent-sdlc/references"
         self.assertTrue((installed / legacy.name).is_file())
         legacy.rename(current)
+        legacy.write_bytes(forwarder)
         self.install("codex")
-        self.assertFalse((installed / legacy.name).exists())
+        self.assertEqual((installed / legacy.name).read_bytes(), forwarder)
+        self.assertIn("](model-selection.md)", (installed / legacy.name).read_text())
         self.assertEqual((installed / current.name).read_bytes(), current.read_bytes())
 
     def test_renamed_resource_preserves_an_edited_legacy_file(self):
         resources = self.source / "agents/skills/agent-sdlc/references"
         current = resources / "model-selection.md"
         legacy = resources / "model-secimi.md"
+        forwarder = legacy.read_bytes()
+        legacy.unlink()
         current.rename(legacy)
         self.install("codex")
         installed = self.project / ".agents/skills/agent-sdlc/references"
         (installed / legacy.name).write_text("User changes")
         legacy.rename(current)
+        legacy.write_bytes(forwarder)
         before = snapshot(self.project)
         self.assertIn(legacy.name, self.install("codex", ok=False))
         self.assertEqual(snapshot(self.project), before)

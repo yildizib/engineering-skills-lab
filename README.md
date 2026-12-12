@@ -73,7 +73,7 @@ In the target project, `docs/plan.md` is the product roadmap. It contains each p
 - New feature example: `docs/features/F-012-reservation-cancellation/`. The main agent prepares the plan with the user, consults the Architect and then writes detailed tasks in the item's `tasks.md`.
 - If an open feature does not meet an acceptance criterion, reopen the task in the same directory. For a later-reported bug in an accepted feature, open for example `docs/fixes/FIX-003-room-occupied-after-cancellation/`. The fix plan links to its source feature and is tracked in its own delivery phase on the main list.
 - Each item's `delivery-record.md` contains evidence, the main agent's handoff note and the final acceptance decision. Link old work to its existing files. [Delivery record template](agents/skills/agent-sdlc/assets/delivery-record.md)
-- Task statuses: Pending, In progress, Ready for integration, Blocked, Completed. An integration-ready source delivery may be merged; it is not complete until pending combined checks are evidenced.
+- Task statuses: Waiting, In progress, Ready for integration, Blocked, Completed. Read legacy Pending as Waiting; the check result PENDING is separate. An integration-ready source delivery may be merged; it is not complete until pending combined checks are evidenced.
 - Specialists report tasks, commits, checks, evidence and open points using the [shared delivery contract](agents/skills/agent-sdlc/references/delivery-contract.md).
 
 ## Quality profile
