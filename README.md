@@ -21,7 +21,7 @@ Hedef dizin önceden var olmalı. Varsayılan kurulum üç aracı kapsar. Script
 
 Codex ve OpenCode rolleri `.agents/skills/` altında paylaşır. Claude Code `.claude/skills/` kullanır. OpenCode’un kısa komutları `.opencode/commands/` altında bulunur. Claude Code ve OpenCode kendi model ayarlarını kullanır.
 
-Lab klonunu güncelledikten sonra aynı kurulum komutunu tekrarla. Kurucu seçili araçların dosyalarını proje kökündeki `.engineering-skills-lab.json` kaydıyla karşılaştırır. Aynı adlı mevcut roller, komutlar veya yerel düzenlemelerle çakışırsa yolları bildirir. Güncelleme, seçili hedefte paketten çıkarılmış ve yerelde değiştirilmemiş dosyaları kaldırır. Kesilen kurulumda aynı komutu tekrar çalıştır. Kurucu kayıttaki yarım işlemi tamamlar ve arada değiştirilen dosyada durup yolunu bildirir. Kurulum başarıyla tamamlandığında Git ile bu kaydı da paylaş.
+Lab klonunu güncelledikten sonra aynı kurulum komutunu tekrarla. Kurucu seçili araçların dosyalarını proje kökündeki `.engineering-skills-lab.json` kaydıyla karşılaştırır. Aynı adlı mevcut roller, komutlar veya yerel düzenlemelerle çakışırsa yolları bildirir. Güncelleme, seçili hedefte paketten çıkarılmış ve yerelde değiştirilmemiş dosyaları kaldırır. Kesilen kurulumda aynı komutu tekrar çalıştır. Kurucu kayıttaki yarım işlemi tamamlar ve arada değiştirilen dosyada durup yolunu bildirir. Kurulum kaydı yerel kalır; her kullanıcı Lab kurucusunu kendi proje kopyasında çalıştırır.
 
 ### Ortak araçlarla çalışma
 
@@ -29,7 +29,7 @@ Yeni projeye rolleri ve [ortak araç rehberini](agents/skills/agent-sdlc/referen
 
 Proje kurulumu rehberi dağıtır. Serena, Context Mode, RTK, Beads, Basic Memory ve ccusage kullanıcı ortamından sağlanır. Yeni oturumda agent-sdlc ilk planlama sırasında erişimi kontrol eder ve uzmanlara çalışma diziniyle birlikte ilgili aracı bildirir.
 
-Kurulum ve güncelleme, hedef projenin mevcut `.gitignore` kurallarını koruyarak `/.rk/`, `/.serena/`, `/.beads/` ve `/.beads.gate.lock*` yollarını ekler. Bu dosyayı projeyle paylaş. Önceden Git takibine girmiş yerel dosyalar ve özel önbellek yolları için ortak araç rehberindeki paylaşım kontrolünü uygula.
+Kurulum ve güncelleme, hedef projenin mevcut `.gitignore` kurallarını koruyarak `/.rk/`, `/.serena/`, `/.beads/`, `/.beads.gate.lock*`, `/.agents/`, `/.codex/`, `/.opencode/`, `/.claude/` ve `/.engineering-skills-lab.json` yollarını ekler. Bu dosyayı projeyle paylaş. Önceden Git takibine girmiş yerel dosyalar ve özel önbellek yolları için ortak araç rehberindeki paylaşım kontrolünü uygula.
 
 **Teslim sırası:** Product Owner + Mimar → Developer → Reviewer → Tester → zorunlu CI (tanımlıysa) → QA → Product Owner son kabulü. Bağımsız geliştirme görevleri paralel ilerleyebilir. Tester, doğrulanmış adayda CI öncesi kriterleri onaylar. Yalnız CI’da ölçülebilen kriterleri aynı commit’in iş sonuçlarıyla kapatır. QA ve son kabul tüm zorunlu kriterlerin kanıtını bekler.
 

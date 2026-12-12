@@ -14,7 +14,11 @@ SOURCE = Path(__file__).resolve().parents[1] / "agents/skills"
 ROLES = ("agent-sdlc", "developer", "mimar", "reviewer", "tester", "qa")
 AGENTS = ("codex", "claude-code", "opencode")
 RECORD = Path(".engineering-skills-lab.json")
-LOCAL_TOOL_RULES = (b"/.rk/", b"/.serena/", b"/.beads/", b"/.beads.gate.lock*")
+LOCAL_TOOL_RULES = (
+    b"/.rk/", b"/.serena/", b"/.beads/", b"/.beads.gate.lock*",
+    b"/.agents/", b"/.codex/", b"/.opencode/", b"/.claude/",
+    b"/.engineering-skills-lab.json",
+)
 
 
 def package(agents):
