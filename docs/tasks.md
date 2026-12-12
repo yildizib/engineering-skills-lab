@@ -1,0 +1,15 @@
+# Main work items
+
+<a id="faz-1"></a>
+## Phase 1
+
+| ID | Work | Priority | Phase | Mandatory | Status | Records |
+|---|---|---|---|---|---|---|
+| F-002 | Agent governance and Git delegation | P0 | 1 | Yes | In progress — planning | [Plan](features/F-002-agent-governance/plan.md) · [Tasks](features/F-002-agent-governance/tasks.md) · [Delivery](features/F-002-agent-governance/delivery-record.md) |
+
+<a id="faz-2"></a>
+## Phase 2
+
+| ID | Work | Priority | Phase | Mandatory | Status | Records |
+|---|---|---|---|---|---|---|
+| F-001 | Resource Guard and client policies | P0 | 2 | Yes | In progress — planning | [Plan](features/F-001-enforcement/plan.md) · [Tasks](features/F-001-enforcement/tasks.md) · [Delivery](features/F-001-enforcement/delivery-record.md) |

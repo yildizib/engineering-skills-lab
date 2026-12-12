@@ -30,7 +30,7 @@ def package(agents):
     for role in ROLES:
         source = SOURCE / role
         if not (source / "SKILL.md").is_file():
-            raise ValueError(f"Eksik kaynak: {source}/SKILL.md")
+            raise ValueError(f"Missing source: {source}/SKILL.md")
         for root in sorted(roots):
             folder = Path(root, "skills", role)
             folders.append(folder)
@@ -38,7 +38,7 @@ def package(agents):
                 if item.is_file():
                     files[folder / item.relative_to(source)] = item.read_bytes()
         if "opencode" in agents:
-            command = f"`{role}` skill’ini yükle ve aşağıdaki göreve uygula.\n\n$ARGUMENTS\n"
+            command = f"Load the `{role}` skill and apply it to the following task.\n\n$ARGUMENTS\n"
             files[Path(".opencode/commands", role + ".md")] = command.encode()
     return folders, files
 
@@ -46,12 +46,12 @@ def package(agents):
 def check_path(root, relative):
     path = root / relative
     if not path.resolve().is_relative_to(root):
-        raise ValueError(f"Hedef dışına çıkan yol: {relative}")
+        raise ValueError(f"Path escapes the target: {relative}")
     for parent in path.parents:
         if parent == root:
             break
         if (parent.exists() or parent.is_symlink()) and not parent.is_dir():
-            raise ValueError(f"Dizin bekleniyordu: {parent}")
+            raise ValueError(f"Expected a directory: {parent}")
     return path
 
 
@@ -67,12 +67,12 @@ def managed_root(key):
             return parent
         if parent == Path(".opencode/commands") and len(path.parts) == 3 and path.suffix == ".md":
             return parent
-    raise ValueError(f"Geçersiz kurulum yolu: {key}")
+    raise ValueError(f"Invalid installation path: {key}")
 
 
 def file_hash(path):
     if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise ValueError(f"Kurulum çakışması: {path}")
+        raise ValueError(f"Installation conflict: {path}")
     return digest(path.read_bytes()) if path.exists() else None
 
 
@@ -119,13 +119,13 @@ def write_record(path, record):
 def install_guard(root):
     home = Path(os.environ.get("ENGINEERING_SKILLS_LAB_HOME", Path.home() / ".engineering-skills-lab"))
     if not home.is_absolute() or home.is_symlink() or home.resolve().is_relative_to(root) or ".." in home.parts:
-        raise ValueError("Lab kökü proje dışında mutlak bir yol olmalı")
+        raise ValueError("Lab root must be an absolute path outside the project")
     home = home.resolve()
     for folder in (home, home / "runtime", home / "bin"):
         folder.mkdir(mode=0o700, exist_ok=True)
         if (folder.is_symlink() or folder.stat().st_uid != os.getuid()
                 or folder.stat().st_mode & 0o022):
-            raise ValueError(f"Güvenli olmayan Lab dizini: {folder}")
+            raise ValueError(f"Unsafe Lab directory: {folder}")
     data = Path(__file__).with_name("resource_guard.py").read_bytes()
     target = home / "runtime" / ("v1-" + digest(data) + ".py")
     entry = home / "bin/resource-guard"
@@ -136,11 +136,11 @@ def install_guard(root):
             current = entry.resolve(strict=True)
             if (current.parent != target.parent or
                     current.name != "v1-" + digest(current.read_bytes()) + ".py"):
-                raise ValueError(f"Kurulum çakışması: {entry}")
+                raise ValueError(f"Installation conflict: {entry}")
         elif entry.exists():
-            raise ValueError(f"Kurulum çakışması: {entry}")
+            raise ValueError(f"Installation conflict: {entry}")
         if target.is_symlink() or (target.exists() and target.read_bytes() != data):
-            raise ValueError(f"Kurulum çakışması: {target}")
+            raise ValueError(f"Installation conflict: {target}")
         if not target.exists():
             atomic_write(target, data)
         target.chmod(0o700)
@@ -158,7 +158,7 @@ def install_guard(root):
 
 def tool_ignore_update(path, files):
     if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise ValueError(f"Kurulum çakışması: {path}")
+        raise ValueError(f"Installation conflict: {path}")
     original = path.read_bytes() if path.exists() else b""
     lines = original.splitlines()
     exceptions = [line[1:].strip(b"/") for line in lines if line.startswith(b"!")]
@@ -172,19 +172,19 @@ def tool_ignore_update(path, files):
     managed = {str(file).encode() for file, data in files.items() if data is not None}
     managed.add(str(RECORD).encode())
     if managed.intersection(tracked):
-        raise ValueError("Kurulum dosyası Git takibinde; önce paylaşım tercihini doğrula")
+        raise ValueError("Installation file is tracked by Git; confirm the sharing preference first")
     for rule in LOCAL_TOOL_RULES:
         name = rule.strip(b"/")
         shared = any(fnmatch.fnmatchcase(item.split(b"/")[0], name) for item in tracked)
         if shared or any(fnmatch.fnmatchcase(name, pattern.split(b"/")[0]) for pattern in exceptions):
-            print(f"Git paylaşım tercihini doğrula: {name.decode()}", file=sys.stderr)
+            print(f"Confirm the Git sharing preference: {name.decode()}", file=sys.stderr)
             for local in sorted(managed):
                 if local.split(b"/")[0] != name:
                     continue
                 parts = local.split(b"/")
                 if any(fnmatch.fnmatchcase(b"/".join(parts[:i]), pattern)
                        for pattern in exceptions for i in range(1, len(parts) + 1)):
-                    raise ValueError(f"Yerel kurulum ignore istisnasıyla çakışıyor: {name.decode()}")
+                    raise ValueError(f"Local installation conflicts with an ignore exception: {name.decode()}")
                 narrow = b"/" + local
                 if len(parts) > 3 and parts[1] == b"skills":
                     prefix = b"/".join(parts[:3]) + b"/"
@@ -211,17 +211,17 @@ def finish_transaction(root, record, state):
         boundary = managed_root(key)
         path = check_path(root, key)
         if not isinstance(operation, (list, tuple)) or len(operation) != 2:
-            raise ValueError(f"Geçersiz kurulum işlemi: {key}")
+            raise ValueError(f"Invalid installation operation: {key}")
         before, content = operation
         if before is not None and before != state["files"].get(key):
-            raise ValueError(f"Geçersiz önceki dosya özeti: {key}")
+            raise ValueError(f"Invalid previous file digest: {key}")
         if (content is None and key not in hashes) or (content is not None and not isinstance(content, str)):
-            raise ValueError(f"Geçersiz kurulum içeriği: {key}")
+            raise ValueError(f"Invalid installation content: {key}")
         data = None if content is None else base64.b64decode(content, validate=True)
         after = None if data is None else digest(data)
         current = file_hash(path)
         if current not in (before, after):
-            raise ValueError(f"Kurulum çakışması: {key}")
+            raise ValueError(f"Installation conflict: {key}")
         if current != after:
             writes[path] = data
         if data is None:
@@ -253,18 +253,18 @@ def finish_transaction(root, record, state):
 
 def installed_files(root, record):
     if record.is_symlink() or (record.exists() and not record.is_file()):
-        raise ValueError(f"Kurulum kaydı çakışıyor: {record}")
+        raise ValueError(f"Installation record conflict: {record}")
     if not record.exists():
         return {}
     state = json.loads(record.read_bytes())
     if not isinstance(state, dict) or not isinstance(state.get("files"), dict):
-        raise ValueError(f"Geçersiz kurulum kaydı: {record}")
+        raise ValueError(f"Invalid installation record: {record}")
     if state.get("version") == 2 and isinstance(state.get("pending"), dict):
         recovered = finish_transaction(root, record, state)
-        print(f"{root} · Yarım kalan kurulum tamamlandı.")
+        print(f"{root} · Interrupted installation completed.")
         return recovered
     if state.get("version") != 1:
-        raise ValueError(f"Geçersiz kurulum kaydı: {record}")
+        raise ValueError(f"Invalid installation record: {record}")
     return state["files"]
 
 
@@ -296,7 +296,7 @@ def install(root, agents):
         elif current != digest(data):
             pending[key] = (current, base64.b64encode(data).decode("ascii"))
     if conflicts:
-        raise ValueError("Kurulum çakışması:\n" + "\n".join(sorted(set(conflicts))))
+        raise ValueError("Installation conflict:\n" + "\n".join(sorted(set(conflicts))))
     ignore_path = root / ".gitignore"
     ignore_data = tool_ignore_update(ignore_path, files)
     install_guard(root)
@@ -306,7 +306,7 @@ def install(root, agents):
         finish_transaction(root, record, state)
     if ignore_data is not None:
         atomic_write(ignore_path, ignore_data)
-    print(f"{root} · {len(pending) + int(ignore_data is not None)} dosya güncellendi.")
+    print(f"{root} · {len(pending) + int(ignore_data is not None)} files updated.")
 
 
 def main():

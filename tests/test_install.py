@@ -1,4 +1,5 @@
 import hashlib
+import base64
 import json
 import os
 from pathlib import Path
@@ -13,11 +14,25 @@ LAB = Path(__file__).resolve().parents[1]
 ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester", "qa"}
 NEW_RESOURCES = (
     "agent-sdlc/assets/quality-profile.md",
-    "agent-sdlc/references/ortak-araclar.md",
-    "agent-sdlc/references/model-secimi.md",
-    "agent-sdlc/references/hafiza.md",
-    "agent-sdlc/references/teslim-sozlesmesi.md",
+    "agent-sdlc/references/shared-tools.md",
+    "agent-sdlc/references/model-selection.md",
+    "agent-sdlc/references/governance-and-git.md",
+    "agent-sdlc/references/memory.md",
+    "agent-sdlc/references/delivery-contract.md",
 )
+LEGACY_RESOURCES = {
+    "assets/teslim-kaydi.md": "delivery-record.md",
+    "references/docker-yonetimi.md": "docker-management.md",
+    "references/git-hijyeni.md": "git-hygiene.md",
+    "references/hafiza.md": "memory.md",
+    "references/kalite-gecisleri.md": "quality-gates.md",
+    "references/kapanis-temizlik.md": "resource-closure.md",
+    "references/kaynak-yonetimi.md": "resource-management.md",
+    "references/model-secimi.md": "model-selection.md",
+    "references/ortak-araclar.md": "shared-tools.md",
+    "references/teslim-sozlesmesi.md": "delivery-contract.md",
+    "references/yonetisim-ve-git.md": "governance-and-git.md",
+}
 
 
 def snapshot(root):
@@ -37,7 +52,7 @@ class Installation(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
-        self.project = self.base / "CRM örnek"
+        self.project = self.base / "CRM example"
         self.project.mkdir()
         self.home = self.base / "user"
         self.home.mkdir()
@@ -69,7 +84,11 @@ class Installation(unittest.TestCase):
             skills = self.project / root / "skills"
             self.assertEqual({p.name for p in skills.iterdir()}, ROLES)
             self.assertTrue(all((skills / r / "SKILL.md").is_file() for r in ROLES))
-            self.assertIn("Güncel devir notu", (skills / "agent-sdlc/assets/teslim-kaydi.md").read_text())
+            self.assertIn("Current handoff note", (skills / "agent-sdlc/assets/delivery-record.md").read_text())
+            for legacy, target in LEGACY_RESOURCES.items():
+                forwarder = skills / "agent-sdlc" / legacy
+                self.assertIn(f"]({target})", forwarder.read_text())
+                self.assertTrue((forwarder.parent / target).is_file())
             for resource in NEW_RESOURCES:
                 self.assertEqual((skills / resource).read_bytes(),
                                  (LAB / "agents/skills" / resource).read_bytes())
@@ -90,13 +109,138 @@ class Installation(unittest.TestCase):
         self.assertFalse((self.project / ".opencode").exists())
         self.assertFalse((self.project / ".claude").exists())
         src = self.source / "agents/skills/tester/SKILL.md"
-        src.write_text(src.read_text() + "\nGüncellenen rol.\n")
+        src.write_text(src.read_text() + "\nUpdated role.\n")
         self.install("codex")
         self.assertEqual((self.project / ".agents/skills/tester/SKILL.md").read_bytes(), src.read_bytes())
         guard = self.home / ".engineering-skills-lab/bin/resource-guard"
         self.assertTrue(guard.is_file())
         self.assertEqual(len(list(guard.resolve().parent.glob("*.py"))), 1)
         self.assertEqual(snapshot(self.neighbor), {})
+
+    def test_renamed_resource_upgrades_an_unchanged_legacy_file(self):
+        resources = self.source / "agents/skills/agent-sdlc/references"
+        current = resources / "model-selection.md"
+        legacy = resources / "model-secimi.md"
+        forwarder = legacy.read_bytes()
+        legacy.unlink()
+        current.rename(legacy)
+        self.install("codex")
+        installed = self.project / ".agents/skills/agent-sdlc/references"
+        self.assertTrue((installed / legacy.name).is_file())
+        legacy.rename(current)
+        legacy.write_bytes(forwarder)
+        self.install("codex")
+        self.assertEqual((installed / legacy.name).read_bytes(), forwarder)
+        self.assertIn("](model-selection.md)", (installed / legacy.name).read_text())
+        self.assertEqual((installed / current.name).read_bytes(), current.read_bytes())
+
+    def test_renamed_resource_preserves_an_edited_legacy_file(self):
+        resources = self.source / "agents/skills/agent-sdlc/references"
+        current = resources / "model-selection.md"
+        legacy = resources / "model-secimi.md"
+        forwarder = legacy.read_bytes()
+        legacy.unlink()
+        current.rename(legacy)
+        self.install("codex")
+        installed = self.project / ".agents/skills/agent-sdlc/references"
+        (installed / legacy.name).write_text("User changes")
+        legacy.rename(current)
+        legacy.write_bytes(forwarder)
+        before = snapshot(self.project)
+        self.assertIn(legacy.name, self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_missing_source_and_invalid_lab_roots_leave_project_untouched(self):
+        (self.source / "agents/skills/qa/SKILL.md").unlink()
+        before = snapshot(self.project)
+        self.assertIn("Missing source:", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+        shutil.copy2(LAB / "agents/skills/qa/SKILL.md", self.source / "agents/skills/qa/SKILL.md")
+        env = dict(os.environ, HOME=str(self.home), ENGINEERING_SKILLS_LAB_HOME=str(self.project / "lab"))
+        result = subprocess.run([self.source / "install.sh", "--project", self.project],
+                                capture_output=True, text=True, env=env)
+        self.assertIn("Lab root must be an absolute path outside the project", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(snapshot(self.project), before)
+        unsafe = self.home / "unsafe"
+        unsafe.mkdir(mode=0o777)
+        unsafe.chmod(0o777)
+        env["ENGINEERING_SKILLS_LAB_HOME"] = str(unsafe)
+        result = subprocess.run([self.source / "install.sh", "--project", self.project],
+                                capture_output=True, text=True, env=env)
+        self.assertIn("Unsafe Lab directory", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_guard_entry_and_runtime_conflicts_preserve_existing_files(self):
+        home = self.home / ".engineering-skills-lab"
+        entry = home / "bin/resource-guard"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("user executable")
+        before = snapshot(self.project)
+        self.assertIn("Installation conflict", self.install("codex", ok=False))
+        self.assertEqual(entry.read_text(), "user executable")
+        self.assertEqual(snapshot(self.project), before)
+        entry.unlink()
+        data = (self.source / "scripts/resource_guard.py").read_bytes()
+        target = home / "runtime" / ("v1-" + hashlib.sha256(data).hexdigest() + ".py")
+        target.write_text("user runtime")
+        self.assertIn("Installation conflict", self.install("codex", ok=False))
+        self.assertEqual(target.read_text(), "user runtime")
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_tracked_managed_file_blocks_upgrade_without_changes(self):
+        self.install("codex")
+        subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+        subprocess.run(["git", "add", "-f", ".agents/skills/qa/SKILL.md"],
+                       cwd=self.project, check=True)
+        before = snapshot(self.project)
+        self.assertIn("tracked by Git", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_invalid_journal_entries_do_not_write_project_files(self):
+        record = self.project / ".engineering-skills-lab.json"
+        key = ".agents/skills/qa/SKILL.md"
+        cases = [
+            ("../outside", [None, "eA=="], {}, "Invalid installation path"),
+            (key, [], {}, "Invalid installation operation"),
+            (key, ["not-recorded", "eA=="], {}, "Invalid previous file digest"),
+            (key, [None, 5], {}, "Invalid installation content"),
+        ]
+        for path, operation, files, message in cases:
+            with self.subTest(message=message):
+                record.write_text(json.dumps({"version": 2, "files": files, "pending": {path: operation}}))
+                before = snapshot(self.project)
+                self.assertIn(message, self.install("codex", ok=False))
+                self.assertEqual(snapshot(self.project), before)
+        record.write_text('{"version": 3, "files": {}}')
+        before = snapshot(self.project)
+        self.assertIn("Invalid installation record", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+        record.write_text('{"version": 1, "files": []}')
+        before = snapshot(self.project)
+        self.assertIn("Invalid installation record", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_interrupted_install_recovers_and_conflicting_edits_are_preserved(self):
+        self.install("codex")
+        record = self.project / ".engineering-skills-lab.json"
+        state = json.loads(record.read_text())
+        key = ".agents/skills/qa/SKILL.md"
+        original = (self.project / key).read_bytes()
+        state.update(version=2, pending={key: [state["files"][key], base64.b64encode(original).decode()]})
+        record.write_text(json.dumps(state))
+        env = dict(os.environ, HOME=str(self.home), ENGINEERING_SKILLS_LAB_HOME=str(self.home / ".engineering-skills-lab"))
+        result = subprocess.run([self.source / "install.sh", "--project", self.project, "--agent", "codex"],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Interrupted installation completed", result.stdout)
+        self.assertEqual((self.project / key).read_bytes(), original)
+        record.write_text(json.dumps(state))
+        (self.project / key).write_text("user edit")
+        before = snapshot(self.project)
+        self.assertIn("Installation conflict", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
 
     def test_select_multiple(self):
         self.install("claude-code", "opencode")
@@ -151,7 +295,7 @@ class Installation(unittest.TestCase):
     def test_explicit_shared_role_blocks_install_before_writes(self):
         (self.project / ".gitignore").write_text("!/.agents/skills/**\n")
         before = snapshot(self.project)
-        self.assertIn("istisnasıyla", self.install("codex", ok=False))
+        self.assertIn("ignore exception", self.install("codex", ok=False))
         self.assertEqual(snapshot(self.project), before)
 
     def test_guard_upgrade_keeps_old_version_and_protects_edited_runtime(self):
@@ -225,7 +369,7 @@ class Installation(unittest.TestCase):
     def test_edited_role_blocks_every_write(self):
         self.install("codex")
         file = self.project / ".agents/skills/tester/SKILL.md"
-        file.write_text("Elle düzenlenmiş")
+        file.write_text("Manually edited")
         before = snapshot(self.project)
         self.assertIn(str(file.relative_to(self.project)), self.install(ok=False))
         self.assertEqual(before, snapshot(self.project))
@@ -234,7 +378,7 @@ class Installation(unittest.TestCase):
         for name in [".opencode/commands/tester.md", ".claude/skills/mimar/custom.md"]:
             path = self.project / name
             path.parent.mkdir(parents=True)
-            path.write_text("Önceden var")
+            path.write_text("Already exists")
         before = snapshot(self.project)
         error = self.install(ok=False)
         self.assertIn(".opencode/commands/tester.md", error)

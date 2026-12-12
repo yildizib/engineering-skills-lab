@@ -1,18 +1,3 @@
-# Aynı aday için sıralı kalite geçişleri
+# Sequential quality gates
 
-PO her atamadan önce güncel tam Git kimliğini, önceki aşamanın kanıtını ve görev bağımlılıklarını doğrular. `READY`/`LOCKED` bunlardan türetilir; [görev durumlarını](teslim-sozlesmesi.md) değiştirme. FAIL, UNKNOWN, engelleyici bulgu veya zorunlu eksik kanıt geçişi kapatır. N/A için uygulanmama gerekçesi şart. Sonraki aşamanın ajanını beklemek için bile başlatma; worktree, image, servis, emulator, CI veya test verisi hazırlama.
-
-1. **Geliştirme ve entegrasyon:** Bağımsız işler paralel olabilir. Developer format, analiz, hedefli derleme/codegen, ilgili birim ve entegrasyon testleri ile kapsam kanıtını üretir. Bunlar için kaçınılmaz altyapıyı gerekçelendir. Entegrasyon Developer'ı birleşik adayı dondurur. Maliyetli tam derleme bu aşamanın çıkış şartı değildir.
-2. **Reviewer:** Aynı aday ve diff için açık PASS gerekir. Her zaman mimari uyumu değerlendir. Modül/API, veri modeli, altyapı bağımlılığı, ADR değişikliği, en az 500 satırlık yeni/değişen sınıf, tasarım belirsizliği veya proje zorunluluğunda Mimar'ın bu aday için görüşünü al. Diğer düşük riskli değişikliklerde Reviewer gerekçeli mimari değerlendirmesini kaydeder. Şüphede Mimar'a git. Planlamadaki Mimar zorunluluğu sürer.
-3. **Build:** PASS sonrası entegrasyon Developer'ı aynı adayın tam build kanıtını doğrular veya bir kere üretir. Girdiler, dependency çözümü, generated source, SDK, platform/mimari, flavor, mode, yapılandırma, imzalama bağlamı ve checksum eşleşmeli. Belirsizlikte kullanma. Temiz veya bağımsız build zorunluluğunu koru. Derleme yoksa gerekçeli N/A; yalnız CI'da mümkünse bunu önceden profilde tanımla, ilgili kontrolü CI'a PENDING bırak, Tester'ın yerelde yapamayacağı kriterleri de açıkça eşle.
-4. **Bağımsız Tester:** Yerel zorunlu kriterlerin tamamı PASS olmadan ajan CI başlatamaz. Sadece CI'a atanmış kriterler PENDING olabilir. Hepsi CI'daysa bile Tester'ın aday ve kontrol planı onayı ile zamanını kaydet.
-5. **CI → Tester final:** Otomatik push/PR tetikleyicilerini önceden belirle. Yetkisiz pipeline veya branch protection değişikliği yapma. Erken zorunlu çalışma güncel ön onaydan sonraki zorunlu çalışmanın yerine geçmez. Sonraki çalıştırma mümkün değilse engel bildir. CI yoksa gerekçeli N/A. Tester yalnız bekleyen kanıtları iş bazında sonuçlandırır; genel yeşil durum yetmez. Tüm kriterler PASS olmadan QA başlatma.
-6. **QA → PO:** QA yeterliliği değerlendirir, testleri rutin tekrarlamaz. QA PASS olmadan kabul yok. Kabul, yayın veya merge yetkisi vermez. Yetkili teslim ve [kaynak kapanışı](kapanis-temizlik.md) ayrı izlenir.
-
-## Aday ve kanıt
-
-Entegrasyonun bitiş ölçütü birleşik aday ve hedefli kontrol teslimidir. Sonraki tam build'i ayrı bağımlı görev yap; Review'un ön koşuluna geri bağlama. Reviewer PASS sonrası yalnız CI'da üretilebilen tam derlemeyi CI işine bağla; birleşik kanıt bekleyen kaynak görevini erken kapatma. `bd ready` tek başına kalite geçişi kanıtı değildir.
-
-Candidate SHA, kanıt kayıt revizyonu, artifact kimliği ve merge SHA ayrı alanlardır. Sabit adayda rapor veya görev dosyası düzenleme. PO kayıtları aday dışındaki çalışma kopyasında tutar; adayın girdilerine eklemeden yetkili kayıt akışında kalıcılaştırır. Yalnız kayıt bağlantısı düzeltmesi mevcut kanıtı geçersiz kılmaz. Raporu aday dalına commit etmek SHA'yı değiştirir; yeni SHA'ya eski PASS atama. Gerçek merge hedefinin zorunlu kontrollerini koru.
-
-Yeni adayda önce Review, sonra build, Tester, CI ve QA kapılarını tekrar değerlendir. Her kapıda yalnız sözleşmenin izin verdiği geçerli kanıtı kullan. CI öncesi zorunlu test tekrarı yeni Tester onayı ve buna bağlı zorunlu CI gerektirir. Aynı adayın altyapı hatasında yalnız etkilenen işi yeniden çalıştır. CI çıktısı yorumlama tek başına ön onayı yenilemez.
+This compatibility path forwards to [quality gates](quality-gates.md).

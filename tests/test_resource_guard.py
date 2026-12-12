@@ -69,7 +69,7 @@ class Resources(unittest.TestCase):
                    "--", sys.executable, "-c", "open('executed', 'w')"]
         with guard.reservation():
             result = subprocess.run(command, capture_output=True, text=True)
-            self.assertIn("aktif", result.stderr)
+            self.assertIn("active", result.stderr)
             self.assertFalse(Path("executed").exists())
         self.assertEqual(self.run_job("pass")[1], 0)
 
@@ -206,3 +206,82 @@ class Resources(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_job("open('started','w')", scratch=True)
         self.assertFalse(Path("started").exists())
+
+    def test_invalid_configuration_and_inputs_reject_execution(self):
+        config = self.home / "config/resources.json"
+        config.parent.mkdir(parents=True)
+        config.write_text('{"unexpected": 1}')
+        with self.assertRaisesRegex(ValueError, "Invalid resource settings"):
+            self.run_job("open('started', 'w')")
+        self.assertFalse(Path("started").exists())
+        config.unlink()
+        with self.assertRaisesRegex(ValueError, "Invalid peak space"):
+            guard.preflight(float("nan"), [])
+        with self.assertRaisesRegex(ValueError, "Invalid task ID"):
+            self.run_job("open('started', 'w')", task="invalid task")
+        with self.assertRaisesRegex(ValueError, "required together"):
+            self.run_job("open('started', 'w')", artifact=Path("app"))
+        with self.assertRaisesRegex(ValueError, "must be SHA-256"):
+            self.run_job("open('started', 'w')", artifact=Path("app"), fingerprint="invalid")
+        self.assertFalse(Path("started").exists())
+
+    def test_resource_lifecycle_rejects_missing_unshareable_and_closed_records(self):
+        def event(action, task, identity, *extra):
+            return self.cli("resource", action, "--task", task, "--identity", identity,
+                            "--kind", "artifact", *extra)[0]
+        with self.assertRaisesRegex(ValueError, "Resource record not found"):
+            event("join", "T2", "missing")
+        event("create", "T1", "private", "--scope", "task")
+        with self.assertRaisesRegex(ValueError, "Resource is not shareable"):
+            event("join", "T2", "private")
+        event("create", "T1", "shared", "--scope", "project")
+        with patch.object(guard, "project_id", return_value="another-project"):
+            with self.assertRaisesRegex(ValueError, "Different project"):
+                event("join", "T2", "shared")
+        event("cleaned", "T1", "shared")
+        with self.assertRaisesRegex(ValueError, "Do not reuse a closed resource"):
+            event("join", "T2", "shared")
+        path = guard.STATE / f"resource-{guard.token('artifact:private')}.json"
+        saved = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(saved, kind="docker")))
+        corrupted = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Resource record does not match"):
+            event("retain", "T1", "private")
+        self.assertEqual(path.read_bytes(), corrupted)
+
+    def test_untrusted_outputs_and_invalid_image_are_not_cached(self):
+        outside = self.root / "outside"
+        outside.write_text("preserve")
+        with self.assertRaisesRegex(ValueError, "regular file in the workspace"):
+            self.run_job("open('started', 'w')", artifact=outside, fingerprint="a" * 64)
+        self.assertEqual(outside.read_text(), "preserve")
+        self.assertFalse(Path("started").exists())
+        docker = self.root / "docker"
+        docker.write_text("#!/bin/sh\nprintf 'not-an-image-id\\n'\n")
+        docker.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"]):
+            with self.assertRaisesRegex(ValueError, "Could not verify Docker image ID"):
+                self.run_job("open('started', 'w')", image="lab:test", fingerprint="a" * 64)
+        self.assertFalse(Path("started").exists())
+        with self.assertRaisesRegex(ValueError, "Expected output is missing"):
+            self.run_job("pass", artifact=Path("missing"), fingerprint="a" * 64)
+        records = list(guard.STATE.glob("run-*.json"))
+        self.assertEqual(len(records), 1)
+        self.assertEqual(json.loads(records[0].read_text())["status"], "UNKNOWN")
+        self.assertEqual(list(guard.STATE.glob("artifact-*.json")), [])
+
+    def test_invalid_cleanup_id_and_unverified_git_sizes_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "Invalid run ID"):
+            guard.cleanup("../unsafe", True)
+        subprocess.run(["git", "init", "-q"], check=True)
+        Path("source.txt").write_text("source")
+        subprocess.run(["git", "add", "source.txt"], check=True)
+        real_check_output = subprocess.check_output
+        def incomplete_sizes(command, **kwargs):
+            if command[:3] == ["git", "cat-file", "--batch-check=%(objectsize)"]:
+                return b""
+            return real_check_output(command, **kwargs)
+        with patch.object(subprocess, "check_output", side_effect=incomplete_sizes):
+            with self.assertRaisesRegex(ValueError, "Could not verify Git object sizes"):
+                guard.staged()
+        self.assertEqual(Path("source.txt").read_text(), "source")
