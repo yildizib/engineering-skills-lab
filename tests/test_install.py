@@ -13,6 +13,9 @@ LAB = Path(__file__).resolve().parents[1]
 ROLES = {"agent-sdlc", "mimar", "developer", "reviewer", "tester", "qa"}
 NEW_RESOURCES = (
     "agent-sdlc/assets/quality-profile.md",
+    "agent-sdlc/references/ortak-araclar.md",
+    "agent-sdlc/references/model-secimi.md",
+    "agent-sdlc/references/hafiza.md",
     "agent-sdlc/references/teslim-sozlesmesi.md",
 )
 
@@ -95,6 +98,37 @@ class Installation(unittest.TestCase):
         self.assertTrue((self.project / ".claude/skills/qa/SKILL.md").exists())
         self.assertTrue((self.project / ".agents/skills/qa/SKILL.md").exists())
         self.assertTrue((self.project / ".opencode/commands/qa.md").exists())
+
+    def test_local_tool_files_stay_out_of_git(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+        ignore = self.project / ".gitignore"
+        previous = b"custom.tmp\r\n/.serena/\r\n!/.serena/"
+        ignore.write_bytes(previous)
+        self.install("codex")
+        result = ignore.read_bytes()
+        self.assertTrue(result.startswith(previous + b"\r\n"))
+        self.assertNotIn(b"\n", result.replace(b"\r\n", b""))
+        for relative in (".rk/cache/index", ".serena/cache/index", ".beads/embeddeddolt/data",
+                         ".beads.gate.lock", "docs/tasks.md", "custom.tmp"):
+            path = self.project / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        subprocess.run(["git", "add", "."], cwd=self.project, check=True)
+        tracked = subprocess.check_output(["git", "ls-files"], cwd=self.project, text=True).splitlines()
+        self.assertIn("docs/tasks.md", tracked)
+        self.assertIn(".gitignore", tracked)
+        self.assertFalse(any(p.startswith((".rk/", ".beads", ".serena/")) or p == "custom.tmp" for p in tracked))
+        self.install("codex")
+        self.assertEqual(result, ignore.read_bytes())
+
+    def test_gitignore_symlink_blocks_install(self):
+        other = self.neighbor / "ignore"
+        other.write_text("existing rules")
+        (self.project / ".gitignore").symlink_to(other)
+        before = snapshot(self.project)
+        self.assertIn(".gitignore", self.install(ok=False))
+        self.assertEqual(before, snapshot(self.project))
+        self.assertEqual(other.read_text(), "existing rules")
 
     def test_upgrade_five_roles_preserves_project_profile(self):
         # Simulate the previous five-role package and installation record.

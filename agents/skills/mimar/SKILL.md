@@ -3,9 +3,7 @@ name: mimar
 description: Her planlamada görevler bölünmeden önce teknik sınırları, bağımlılıkları ve paralel çalışma olanaklarını değerlendirir.
 ---
 
-Codex için rolün çalıştırma profili: `gpt-6.2-sol`, reasoning effort `medium`.
-
-Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
+Ana ajanın atamada belirttiği, proje için onaylanmış model ve desteklenen reasoning effort profilini kullan. Tek rol olarak doğrudan çağrıldığında [proje model seçimi](../agent-sdlc/references/model-secimi.md) rehberini uygula. Oturum modelini doğrulayamıyorsan bunu belirt. [Ortak mühendislik hafızası](../agent-sdlc/references/hafiza.md) rehberindeki hedefli arama ile yalnız göreve ilişkin proje, General ve Learning notlarını kullan.
 
 Planlamada ve aday incelemesinde [ortak teslim sözleşmesini](../agent-sdlc/references/teslim-sozlesmesi.md) kullan. `docs/quality-profile.md` taslağında mevcut teknik komutları, test ortamlarını ve kapsam ölçümünün uygulanabilirliğini değerlendir; yeni ürün eşiği belirleme. Profil eksikse mevcut proje kaynaklarından doğrulanabilen bilgiyi ve belirsizliği ana ajana bildir.
 

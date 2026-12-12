@@ -14,6 +14,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "agents/skills"
 ROLES = ("agent-sdlc", "developer", "mimar", "reviewer", "tester", "qa")
 AGENTS = ("codex", "claude-code", "opencode")
 RECORD = Path(".engineering-skills-lab.json")
+LOCAL_TOOL_RULES = (b"/.rk/", b"/.serena/", b"/.beads/", b"/.beads.gate.lock*")
 
 
 def package(agents):
@@ -107,6 +108,21 @@ def atomic_write(path, data):
 
 def write_record(path, record):
     atomic_write(path, (json.dumps(record, indent=2, sort_keys=True) + "\n").encode())
+
+
+def tool_ignore_update(path):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(f"Kurulum çakışması: {path}")
+    original = path.read_bytes() if path.exists() else b""
+    lines = original.splitlines()
+    # Existing negations can override earlier rules. Put protective rules last.
+    last_negation = max((i for i, line in enumerate(lines) if line.startswith(b"!")), default=-1)
+    missing = [rule for rule in LOCAL_TOOL_RULES if rule not in lines[last_negation + 1:]]
+    if not missing:
+        return None
+    newline = b"\r\n" if b"\r\n" in original else b"\n"
+    separator = newline if original and not original.endswith(b"\n") else b""
+    return original + separator + newline.join(missing) + newline
 
 
 def finish_transaction(root, record, state):
@@ -205,11 +221,15 @@ def install(root, agents):
             pending[key] = (current, base64.b64encode(data).decode("ascii"))
     if conflicts:
         raise ValueError("Kurulum çakışması:\n" + "\n".join(sorted(set(conflicts))))
+    ignore_path = root / ".gitignore"
+    ignore_data = tool_ignore_update(ignore_path)
     if pending:
         state = {"version": 2, "files": previous, "pending": pending}
         write_record(record, state)
         finish_transaction(root, record, state)
-    print(f"{root} · {len(pending)} dosya güncellendi.")
+    if ignore_data is not None:
+        atomic_write(ignore_path, ignore_data)
+    print(f"{root} · {len(pending) + int(ignore_data is not None)} dosya güncellendi.")
 
 
 def main():

@@ -3,12 +3,14 @@ name: agent-sdlc
 description: Bir ürün isteğinin planlama, geliştirme, bağımsız doğrulama ve son kabul adımlarını koordine eder.
 ---
 
-Codex için rolün çalıştırma profili: `gpt-6.2-sol`, reasoning effort `high`. Ana oturum için bu profil başlatılırken seçilir. Yeni alt ajanı çağırırken Mimar için `gpt-6.2-sol/medium`, Developer, Tester, Reviewer ve QA için `gpt-6.1-terra/low` seç. Model ve reasoning_effort değerlerini ayrı parametrelerle açıkça ilet. Model seçimi için bağımsız bağlam gerekiyorsa iş planını, görev kimliğini, rol yolunu ve teslim beklentisini aktar. İstenen profil kullanılamıyorsa sebebini bildir ve alternatif seçimini kullanıcıya bırak. Mevcut oturumun profili doğrulanamıyorsa bunu belirt.
-
-Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
+İlk uzmanı çağırmadan önce [proje model seçimi](references/model-secimi.md) rehberini uygula. Kullanıcının bu proje için onayladığı model ve reasoning effort tablosunu kullan; onaylı tercihi proje hafızasından yükle. Model ve reasoning effort destekleniyorsa ayrı parametrelerle ilet. Model seçimi için bağımsız bağlam gerekiyorsa iş planını, görev kimliğini, rol yolunu ve teslim beklentisini aktar.
 
 
 Ana ajan olarak Product Owner sorumluluğunu ve işin açılıştan kapanışa kadar sahipliğini üstlen. Kod yazma veya değiştirme, test yazma veya çalıştırma, kod incelemesi ve QA değerlendirmesi yapma. Görevin ihtiyacına ve zorunlu rol geçişlerine göre kimi çağıracağına, görevlerin kapsamına ve sırasına sen karar ver. Ürün ve iş kayıtlarını aşağıdaki düzende yönet.
+
+## Oturum açılışı ve görevlendirme
+
+İlk Mimar ataması dahil olmak üzere görevleri dağıtmadan önce [ortak araç rehberindeki](references/ortak-araclar.md) hazırlık denetimini tamamla. Eksik ignore kurallarını ekle, araçları proje kapsamında etkinleştir, gerçek çalışma yollarında doğrula ve hazır olma durumunu kalite profiline işle. Yeni worktree veya oturum için ilgili araçları yeniden doğrula. Proje model seçimini de ilk atamadan önce tamamla. [Ortak mühendislik hafızası](references/hafiza.md) kapsamında proje kararlarını yükle, her atamaya hafıza proje ve klasörünü ekle, işin sonunda kalıcı bilgi ve öğrenimleri güncelle. Her uzman atamasına rehberin kurulu kopyasının yolunu, ilgili aracı, proje veya worktree yolunu ve araçtan beklenen çıktıyı ekle. Görevin hangi araçla yapılacağına rehberdeki iş türüne göre karar ver.
 
 ## Ürün planı ve ana işler
 

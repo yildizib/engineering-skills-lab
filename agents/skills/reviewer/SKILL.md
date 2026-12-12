@@ -3,9 +3,7 @@ name: reviewer
 description: Kod değişikliğini mimari uyum, doğruluk ve regresyon açısından inceler.
 ---
 
-Codex için rolün çalıştırma profili: `gpt-6.1-terra`, reasoning effort `low`.
-
-Claude Code ve OpenCode üzerinde bu araçta yapılandırılmış modelleri kullan.
+Ana ajanın atamada belirttiği, proje için onaylanmış model ve desteklenen reasoning effort profilini kullan. Tek rol olarak doğrudan çağrıldığında [proje model seçimi](../agent-sdlc/references/model-secimi.md) rehberini uygula. Oturum modelini doğrulayamıyorsan bunu belirt. [Ortak mühendislik hafızası](../agent-sdlc/references/hafiza.md) rehberindeki hedefli arama ile yalnız göreve ilişkin proje, General ve Learning notlarını kullan.
 
 Kalite profilindeki (`docs/quality-profile.md`) uygulanabilir komutları ve ölçüm yöntemini adayın kanıtlarıyla karşılaştır. Profil yoksa veya kanıt yöntemi yetersizse ana ajana bildir; mevcut zorunlu eşikleri gevşetme. [Ortak teslim sözleşmesiyle](../agent-sdlc/references/teslim-sozlesmesi.md) raporla.
 

@@ -23,13 +23,25 @@ Codex ve OpenCode rolleri `.agents/skills/` altında paylaşır. Claude Code `.c
 
 Lab klonunu güncelledikten sonra aynı kurulum komutunu tekrarla. Kurucu seçili araçların dosyalarını proje kökündeki `.engineering-skills-lab.json` kaydıyla karşılaştırır. Aynı adlı mevcut roller, komutlar veya yerel düzenlemelerle çakışırsa yolları bildirir. Güncelleme, seçili hedefte paketten çıkarılmış ve yerelde değiştirilmemiş dosyaları kaldırır. Kesilen kurulumda aynı komutu tekrar çalıştır. Kurucu kayıttaki yarım işlemi tamamlar ve arada değiştirilen dosyada durup yolunu bildirir. Kurulum başarıyla tamamlandığında Git ile bu kaydı da paylaş.
 
+### Ortak araçlarla çalışma
+
+Yeni projeye rolleri ve [ortak araç rehberini](agents/skills/agent-sdlc/references/ortak-araclar.md) eklemek için `./install.sh --project ~/Projects/crm --agent codex --agent opencode` çalıştır. Mevcut Lab projesini güncellemek için Lab klonunu güncelledikten sonra aynı komutu, o projede seçtiğin istemcilerle tekrarla.
+
+Proje kurulumu rehberi dağıtır. Serena, Context Mode, RTK, Beads, Basic Memory ve ccusage kullanıcı ortamından sağlanır. Yeni oturumda agent-sdlc ilk planlama sırasında erişimi kontrol eder ve uzmanlara çalışma diziniyle birlikte ilgili aracı bildirir.
+
+Kurulum ve güncelleme, hedef projenin mevcut `.gitignore` kurallarını koruyarak `/.rk/`, `/.serena/`, `/.beads/` ve `/.beads.gate.lock*` yollarını ekler. Bu dosyayı projeyle paylaş. Önceden Git takibine girmiş yerel dosyalar ve özel önbellek yolları için ortak araç rehberindeki paylaşım kontrolünü uygula.
+
 **Teslim sırası:** Product Owner + Mimar → Developer → Reviewer → Tester → zorunlu CI (tanımlıysa) → QA → Product Owner son kabulü. Bağımsız geliştirme görevleri paralel ilerleyebilir. Tester, doğrulanmış adayda CI öncesi kriterleri onaylar. Yalnız CI’da ölçülebilen kriterleri aynı commit’in iş sonuçlarıyla kapatır. QA ve son kabul tüm zorunlu kriterlerin kanıtını bekler.
 
 Ana ajan Product Owner olarak iş kaydını açar, planı kullanıcıyla hazırlar, görevleri ve düzeltmeleri yönetir. Kodun ve entegrasyonun sahibi Developer, bağımsız davranış testlerinin sahibi Tester, kod incelemesinin sahibi Reviewer’dır. QA kalite kanıtlarının yeterliliğini, regresyon risklerini ve sürüm hazırlığını değerlendirir; her alt görev için değil, feature/fix ve planlanmış sürüm düzeyinde çalışır. Ana ajan bu işleri devralmaz. Tester’ın kanıtlarını, Reviewer’ın mimari görüş içeren raporunu ve QA’nın değerlendirmesini kullanarak son kabul kararını verir. Her planlamada önce Mimar’ın görüşünü alır, ardından planı netleştirip işi alt görevlere böler. Uzman roller programlama dili ve teknoloji yığınından bağımsızdır.
 
+### Ortak mühendislik hafızası
+
+[Hafıza rehberi](agents/skills/agent-sdlc/references/hafiza.md), Basic Memory main içinde General, Projects, Learning ve Research alanlarını tanımlar. Proje kararları ve model onayları kendi proje kapsamına bağlıdır. Uzmanlar ilgili genel bilgi ve geçmiş öğrenimleri seçerek kullanır.
+
 ## Rol modelleri
 
-Codex’te ana oturumu `gpt-6.2-sol` ve `high` reasoning effort ile başlat. Ana ajan Mimar için `gpt-6.2-sol` / `medium`, Developer, Tester, Reviewer ve QA için `gpt-6.1-terra` / `low` seçer. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
+PO, ilk atamadan önce mevcut istemcide araçları aktive eder, proje ve worktree veri dizinlerinin Git dışında kaldığını doğrular. [Proje model seçimi](agents/skills/agent-sdlc/references/model-secimi.md) ile her rol için yeterli en ekonomik modeli ve reasoning seviyesini kullanıcıya sunar. Onaylı karar proje kalite profili ve Basic Memory'de saklanır. Sonraki işlerde aynı proje ve istemci için uygun onaylı profil yeniden sorulmadan kullanılır. Rol dosyası tek başına çalışan oturumun modelini değiştirmez.
 
 ## Fazlar ve iş kayıtları
 

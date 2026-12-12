@@ -18,6 +18,28 @@ Mevcut proje kuralları ve rol skill'lerinin asgari gereklilikleri birlikte uygu
 | Projede tanımlı performans kontrolleri | | | | |
 | Projede tanımlı sürüm kontrolleri | | | | |
 
+## Araçlar
+
+- Kontrol edilen istemci ve tarih:
+- Erişilebilen MCP araçları ve terminal komutları; eksik araç için kullanılacak yöntem:
+- Worktree’lerin paylaşacağı Basic Memory proje adı (varsayılan main) ve bu repoya ayrılan Projects/<repo-kimliği>/ klasörü:
+- Proje kökü ve worktree bazında ignore/aktivasyon doğrulaması, tarih ve kanıt:
+
+## Model kararları
+
+- İstemci, proje kapsamı, son kullanıcı onayı ve tarih:
+
+| Rol | Model | Reasoning effort | Yeterlilik gerekçesi | Onaylı alternatif ve kullanım koşulu |
+|---|---|---|---|---|
+| PO | | | | |
+| Mimar | | | | |
+| Developer | | | | |
+| Reviewer | | | | |
+| Tester | | | | |
+| QA | | | | |
+
+- Basic Memory karar notu:
+
 ## Değişen satır kapsamı
 
 - Diff tabanı ve adayın sabit commit kimliğinin belirlenmesi:
