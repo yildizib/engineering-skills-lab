@@ -368,6 +368,25 @@ class Resources(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reconciliation"):
             self.run_job("pass")
 
+    def test_ambiguous_record_has_actionable_status_but_no_output_recovery(self):
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        (guard.STATE / "heavy.lock").touch(mode=0o600)
+        identifier = "d" * 32
+        path = guard.STATE / ("run-" + identifier + ".json")
+        path.write_text(json.dumps({"run": identifier, "project": "fixture", "task": "work",
+                                    "pid": 123, "status": "UNKNOWN"}))
+        before = path.read_bytes()
+        status = guard.legacy_output_status(identifier)
+        self.assertIn("not a supported", status["missing_evidence"])
+        self.assertIn("owner-specific", status["retry"])
+        with self.assertRaisesRegex(ValueError, "Unverifiable"):
+            guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64)
+        self.assertEqual(path.read_bytes(), before)
+        with self.assertRaisesRegex(ValueError, "reconciliation"):
+            with guard.reservation():
+                self.fail("Ambiguous record must stay blocked")
+
     def test_invalid_cleanup_id_and_unverified_git_sizes_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "Invalid run ID"):
             guard.cleanup("../unsafe", True)

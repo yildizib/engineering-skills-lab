@@ -164,6 +164,11 @@ def legacy_output_status(run_id):
         raise ValueError("Unverifiable run record")
     if _verified_legacy_release(path, data, record):
         return {"run": run_id, "status": "RECONCILED"}
+    if (record.get("status") != "UNKNOWN" or
+            not (record.get("unverified") is True or record.get("output_failure") in ("missing", "unchanged"))):
+        return {"run": run_id, "status": "BLOCKED",
+                "missing_evidence": "record is not a supported legacy output failure",
+                "retry": "Retain the hold and seek owner-specific reconciliation."}
     return {"run": run_id, "status": "BLOCKED",
             "missing_evidence": "trusted provenance and process-tree quiescence",
             "retry": "Use trusted host reconciliation when evidence is available; otherwise retain the hold."}
