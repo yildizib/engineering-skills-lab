@@ -1,4 +1,5 @@
 import hashlib
+import base64
 import json
 import os
 from pathlib import Path
@@ -147,6 +148,98 @@ class Installation(unittest.TestCase):
         legacy.write_bytes(forwarder)
         before = snapshot(self.project)
         self.assertIn(legacy.name, self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_missing_source_and_invalid_lab_roots_leave_project_untouched(self):
+        (self.source / "agents/skills/qa/SKILL.md").unlink()
+        before = snapshot(self.project)
+        self.assertIn("Missing source:", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+        shutil.copy2(LAB / "agents/skills/qa/SKILL.md", self.source / "agents/skills/qa/SKILL.md")
+        env = dict(os.environ, HOME=str(self.home), ENGINEERING_SKILLS_LAB_HOME=str(self.project / "lab"))
+        result = subprocess.run([self.source / "install.sh", "--project", self.project],
+                                capture_output=True, text=True, env=env)
+        self.assertIn("Lab root must be an absolute path outside the project", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(snapshot(self.project), before)
+        unsafe = self.home / "unsafe"
+        unsafe.mkdir(mode=0o777)
+        unsafe.chmod(0o777)
+        env["ENGINEERING_SKILLS_LAB_HOME"] = str(unsafe)
+        result = subprocess.run([self.source / "install.sh", "--project", self.project],
+                                capture_output=True, text=True, env=env)
+        self.assertIn("Unsafe Lab directory", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_guard_entry_and_runtime_conflicts_preserve_existing_files(self):
+        home = self.home / ".engineering-skills-lab"
+        entry = home / "bin/resource-guard"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("user executable")
+        before = snapshot(self.project)
+        self.assertIn("Installation conflict", self.install("codex", ok=False))
+        self.assertEqual(entry.read_text(), "user executable")
+        self.assertEqual(snapshot(self.project), before)
+        entry.unlink()
+        data = (self.source / "scripts/resource_guard.py").read_bytes()
+        target = home / "runtime" / ("v1-" + hashlib.sha256(data).hexdigest() + ".py")
+        target.write_text("user runtime")
+        self.assertIn("Installation conflict", self.install("codex", ok=False))
+        self.assertEqual(target.read_text(), "user runtime")
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_tracked_managed_file_blocks_upgrade_without_changes(self):
+        self.install("codex")
+        subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+        subprocess.run(["git", "add", "-f", ".agents/skills/qa/SKILL.md"],
+                       cwd=self.project, check=True)
+        before = snapshot(self.project)
+        self.assertIn("tracked by Git", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_invalid_journal_entries_do_not_write_project_files(self):
+        record = self.project / ".engineering-skills-lab.json"
+        key = ".agents/skills/qa/SKILL.md"
+        cases = [
+            ("../outside", [None, "eA=="], {}, "Invalid installation path"),
+            (key, [], {}, "Invalid installation operation"),
+            (key, ["not-recorded", "eA=="], {}, "Invalid previous file digest"),
+            (key, [None, 5], {}, "Invalid installation content"),
+        ]
+        for path, operation, files, message in cases:
+            with self.subTest(message=message):
+                record.write_text(json.dumps({"version": 2, "files": files, "pending": {path: operation}}))
+                before = snapshot(self.project)
+                self.assertIn(message, self.install("codex", ok=False))
+                self.assertEqual(snapshot(self.project), before)
+        record.write_text('{"version": 3, "files": {}}')
+        before = snapshot(self.project)
+        self.assertIn("Invalid installation record", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+        record.write_text('{"version": 1, "files": []}')
+        before = snapshot(self.project)
+        self.assertIn("Invalid installation record", self.install("codex", ok=False))
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_interrupted_install_recovers_and_conflicting_edits_are_preserved(self):
+        self.install("codex")
+        record = self.project / ".engineering-skills-lab.json"
+        state = json.loads(record.read_text())
+        key = ".agents/skills/qa/SKILL.md"
+        original = (self.project / key).read_bytes()
+        state.update(version=2, pending={key: [state["files"][key], base64.b64encode(original).decode()]})
+        record.write_text(json.dumps(state))
+        env = dict(os.environ, HOME=str(self.home), ENGINEERING_SKILLS_LAB_HOME=str(self.home / ".engineering-skills-lab"))
+        result = subprocess.run([self.source / "install.sh", "--project", self.project, "--agent", "codex"],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Interrupted installation completed", result.stdout)
+        self.assertEqual((self.project / key).read_bytes(), original)
+        record.write_text(json.dumps(state))
+        (self.project / key).write_text("user edit")
+        before = snapshot(self.project)
+        self.assertIn("Installation conflict", self.install("codex", ok=False))
         self.assertEqual(snapshot(self.project), before)
 
     def test_select_multiple(self):
