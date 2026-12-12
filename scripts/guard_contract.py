@@ -17,6 +17,8 @@ DOWNLOAD_LIMIT = 1_000_000_000
 class Decision(str, Enum):
     ALLOW = "ALLOW"
     DENY = "DENY"
+    REUSE = "REUSE"
+    DEFER = "DEFER"
     REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
     UNKNOWN = "UNKNOWN"
 
