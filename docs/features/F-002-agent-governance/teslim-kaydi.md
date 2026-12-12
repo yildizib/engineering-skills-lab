@@ -4,7 +4,7 @@
 
 ## Güncel devir notu
 
-2026-12-12 — 4/17 uç görev tamamlandı. T0 ve T0a kanıtı profilde. T1 Mimar Sol görüşü: ilk plan tutarlılığı FAIL; belirsiz teslim ve issue kararı kullanıcıyla netleşti, atanmış işler ve devir sözleşmesi düzeltildi. [#11](https://github.com/yildizib/engineering-skills-lab/issues/11) açıldı, T3–T6 aynı Developer'da sıralı. Taban `0262d1e`, hedef main, henüz aday veya PR yok. Uzak koruma 403; PR'da kontrolleri yeniden doğrula.
+2026-12-12 — 6/17 uç görev tamamlandı. T0 ve T0a kanıtı profilde. T1 Mimar bulguları kullanıcıyla netleşti. [#11](https://github.com/yildizib/engineering-skills-lab/issues/11), taban `0262d1e`, hedef main. Developer `e8fb000` üzerinde 13 installer testi dahil 26 yerel testin, staged Guard ve whitespace kontrollerinin geçtiğini bildirdi. K1–K9 statik kanıt, bağımsız kabul bekliyor. T5/T6: Developer rolünde `gh` zorunluluğunu içeren yeni aday gerekli. Koruma 403, PR'da kontrolleri yeniden doğrula.
 
 ## Kanıt ve son kabul
 

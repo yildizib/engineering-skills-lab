@@ -48,6 +48,8 @@ Her satırda gerçek varsayılan ve alternatif model/effort, yeterlilik gerekçe
 
 ## Git Flow: karar ve icra
 
+**GitHub için Developer doğrudan `gh` CLI kullanır.** Issue, PR, uzak durum, kontroller, CI, merge ve kapanış işlemlerinde destekleniyorsa `rtk gh`, gerektiğinde `gh api` kullanılır. Yerel dal, worktree, commit ve push için Git kullanılır. CLI veya yetki eksikse etkilenen adımı beklet, eksik yetkiyi ve doğrulanamayan bilgiyi sır paylaşmadan bildir. Örneğin koruma sorgusundaki 403, koruma olmadığı anlamına gelmez. Bu araç tercihi işlem yetkisini genişletmez ve diğer Git sağlayıcılarına uygulanmaz.
+
 Projenin branch düzeni, issue zorunluluğu, hedef dal, korumalar, merge yöntemi ve CI tetikleyicileri önce belirlenir. Her kapsam için `izinli / her seferinde sor / yasak` ve repo, hedef dal, süre veya iş sınırı kaydedilir. Tanımsız işlem için izin varsayılmaz. Yayın/deploy, zorla geçmiş değişikliği ve korumaları aşma yetkisi bu profilden türemez.
 
 | PO kararı ve koşul | Developer işlemi | PO'nun okuyacağı sonuç |
@@ -71,7 +73,7 @@ Developer sözleşme örneklerini hazırlayacak; bağımsız Tester sabit adayda
 | K2 | Yeterli ekonomik profil ve onaylı alternatif seçilir; bilinmeyen fiyat uydurulmaz. Profil dışındaki maliyet artışı yeniden sorulur |
 | K3 | PO görevi ve kanıt bağlantısını günceller; kod, test, teknik kontrol ve Git yazımını kapsam küçük olsa da uzmana verir. Uzman yoksa görev engelli |
 | K4 | Üç bağımsız görev yürürken dördüncü bekler. İç içe ajan sınırı aşamaz. Aynı dosya, bağımlılık veya ağır işlem çakışmasında kapasite boş olsa da beklenir |
-| K5 | Issue açık, PR izinli, merge yasak örneğinde Developer PR'a kadar ilerler. Tekrar denemede kopya üretmez; izin geri çekildiğinde yazma durur |
+| K5 | Developer kurulu rol rehberinden GitHub işlemleri için `gh` CLI kuralını bulur. Issue açık, PR izinli, merge yasak örneğinde PR'a kadar ilerler. Tekrar denemede kopya üretmez; izin geri çekildiğinde yazma durur. 403 yanıtını kontrol yok diye yorumlamaz |
 | K6 | Erken CI tetikleyen push bekler; onaylanan SHA değişirse merge durur. Birleşmemiş PR'ın worktree'si korunur |
 | K7 | Teknik PASS olup kullanıcı senaryosu eksikse PO işi aynı kimlikle yeniden açar. Kabulde her K, aday ve bağımsız kanıta bağlıdır |
 | K8 | Orkestrasyon raporu görev, yeniden açma, tepe ajan sayısı, fiili profil, model geçişi, ölçülebilen token/maliyet ve rol ihlallerini gösterir. Ölçülemeyen değer sıfır değildir |

@@ -10,6 +10,8 @@ PO ürün planını, görevleri ve kanıtları yönetir; küçük işte bile tek
 
 ## Git yetkisi ve güvenli yürütme
 
+GitHub üzerinde issue, PR, uzak durum/check/CI, merge ve kapanış için Developer `gh` CLI kullanır; desteklenen komutlarda `rtk gh`, gerekli API çağrılarında `gh api` kullanır. Yerel Git işlemleri için `git` kullanılır. Kimlik veya yetki yoksa ya da 403 alınırsa yetkiyi aşma; hassas token veya logları kaydetmeden ve paylaşmadan sonucu kanıtla, etkilenen adımı beklet. Bu araç tercihini başka Git sağlayıcılarına dayatma.
+
 İlk görüşmede model onayından ayrı olarak repo, hedef dal, süre/iş ve işlem bazında `izinli / her seferinde sor / yasak` kaydet. Yerel dal/worktree, commit, issue, push, PR, CI, merge, issue kapanışı ve kaynak temizliği ayrı kapsamlardır. Belirsiz kapsam izin değildir; yayın, deploy, geçmişi zorla değiştirme veya koruma aşma ayrıca yetki gerektirir. Proje branch düzenini, issue eşleşmesini, hedefi, korumaları, merge yöntemini ve push/PR CI tetikleyicilerini önce araştır.
 
 PO yalnız yetkili sonraki işlemi Developer'a atar. Her yazmadan önce güncel yetkiyi ve hedefi doğrula; izin geri çekilirse hemen dur. Belirsiz yanıt veya kesintide yeniden denemeden önce issue, PR veya CI run ve durumunu sorgula, aynı kapsamda kopya oluşturma. Otomatik kapanış yetkisizse kapanış anahtar sözcüğü kullanma. Sunucu insan onayı istiyorsa bekle.
