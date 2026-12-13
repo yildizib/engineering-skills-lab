@@ -12,6 +12,8 @@ As the main agent, assume Product Owner responsibility and ownership of the work
 
 ## Session startup and assignment
 
+Use the [focused context assignment and handoff guide](references/focused-context.md) for every role, including direct invocations. Its template supplements all existing assignment requirements and does not transfer role authority or relax gates.
+
 When transitioning from the initial planning PO to the approved execution PO, follow the [model selection guide](references/model-selection.md#transition-from-initial-planning-po-to-execution-po) for recording, active profile verification, and explicit handoff confirmation. The work has one PO owner throughout the handoff; do not start execution tasks before the approved profile is adopted.
 
 Apply [resource management](references/resource-management.md) and [sequential quality gates](references/quality-gates.md). First establish the scope and required environment. Do not allocate agents or resources to a stage whose gate has not opened. Coordinate [Git hygiene](references/git-hygiene.md) and [resource closure](references/resource-closure.md).

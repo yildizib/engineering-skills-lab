@@ -2,6 +2,8 @@
 
 Each specialist sends the task handoff, blocker and re-verification result to the assigned recipient as a single valid YAML code block (the Architect's candidate opinion goes to Reviewer, via the main agent if necessary). Do not omit the fields below; keep additional explanation in summary or a linked report. The main agent must be able to access the report. Link durable evidence instead of rewriting detailed reports and logs. Fields must be transferable to the work record; role-specific reporting obligations still apply.
 
+Apply the [focused context guide](focused-context.md). Include the owner, decisions, unresolved risks, evidence and next action in the existing fields or an accessible linked report. Record sources consulted, additional retrieval and why, and measured context usage and scope or `UNKNOWN` in the summary or linked report. Preserve the YAML fields and existing role-specific evidence requirements below.
+
 ```yaml
 task: F-012/T3
 role: developer

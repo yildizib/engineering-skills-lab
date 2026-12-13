@@ -13,3 +13,9 @@
 | ID | Work | Priority | Phase | Mandatory | Status | Records |
 |---|---|---|---|---|---|---|
 | F-001 | Resource Guard and client policies | P0 | 2 | Yes | In progress — inactive offline delivery | [Plan](features/F-001-enforcement/plan.md) · [Tasks](features/F-001-enforcement/tasks.md) · [Delivery](features/F-001-enforcement/delivery-record.md) |
+
+## Phase 3
+
+| ID | Work | Priority | Phase | Mandatory | Status | Records |
+|---|---|---|---|---|---|---|
+| F-003 | Focused context across roles and handoffs | P1 | 3 | Yes | In progress | [Plan](features/F-003-focused-context/plan.md) · [Tasks](features/F-003-focused-context/tasks.md) |
