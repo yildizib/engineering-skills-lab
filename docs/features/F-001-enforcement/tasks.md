@@ -4,6 +4,7 @@
 
 All rows are F-001 leaf tasks. T0 approved isolated discovery. Live pilots and protection rollout require separate authorization.
 The checked-in handoff is an earlier discovery snapshot; this inactive offline delivery is not full F-001 acceptance.
+For this separate inactive offline delivery only, the owner marks real-client validation and the pilot **SKIPPED**, not passed. Their live observation and pilot-only rollback are not prerequisites for offline delivery or its separately authorized merge; this supersedes the live/pilot prerequisites below only for that scope. Other quality gates and all requirements for a later live rollout remain open.
 
 | ID | Owner | Prerequisite | Criterion and completion evidence | Status |
 |---|---|---|---|---|
@@ -20,18 +21,18 @@ The checked-in handoff is an earlier discovery snapshot; this inactive offline d
 | T10 | Developer | T1–T9 | K1–K13: single candidate, adapter/gate connections, targeted checks and commit | Waiting |
 | T11 | Reviewer | T10 | K1–K13: candidate review and Architect opinion PASS due to risk | Waiting |
 | T12 | Developer | T11 | K9–K10: required package/build for the same candidate, verified output or justified not applicable | Waiting |
-| T13 | Tester | T12 | K1–K13: independent pre-CI results and dated approval | Waiting |
+| T13 | Tester | T12 | K1–K13: independent pre-CI results and dated approval; real-client validation skipped by owner for inactive offline delivery | Waiting; real-client portion SKIPPED for offline delivery |
 | T14 | Developer | T13 + authorization | K1–K13: push/PR, mandatory CI links or verified not applicable | Waiting |
 | T15 | Tester | T14 | K1–K13: final report by criterion | Waiting |
 | T16 | QA | T15 | K1–K13: single feature quality decision and remaining risks | Waiting |
 | T17 | PO | T16 | K1–K13: product acceptance and pilot suitability based on user need, tasks and specialist evidence | Waiting |
-| T18 | Developer | T17 + user permission | K9, K10, K12: OBSERVE installation in two projects and prior-state record | Waiting |
-| T20 | Tester | T18 | K9, K10, K12, K13: independent pilot observations and deviation report; the PO reopens the relevant task for findings | Waiting |
-| T21 | Developer | T18 + pilot completion or interruption | K10: restore user settings, including after failure or cancellation, and record rollback evidence | Waiting |
+| T18 | Developer | T17 + user permission | K9, K10, K12: OBSERVE installation in two projects and prior-state record | SKIPPED by owner for offline delivery; live rollout remains gated |
+| T20 | Tester | T18 | K9, K10, K12, K13: independent pilot observations and deviation report; the PO reopens the relevant task for findings | SKIPPED by owner for offline delivery; live rollout remains gated |
+| T21 | Developer | T18 + pilot completion or interruption | K10: restore user settings, including after failure or cancellation, and record rollback evidence | Pilot-only step SKIPPED by owner for offline delivery; live rollout remains gated |
 | T19 | Developer | F-002/T15, T20, T21 + valid acceptance and authorization | K1–K13: authorized merge, issue, branch and worktree closure evidence | Waiting |
 | T22 | PO | T19 | K1–K13: close the work record after reading specialist reports and delivery result. PROTECT requires separate permission | Waiting |
 
-Shared files change sequentially. T6/T7 may run in parallel only if independently verifiable in separate adapters and capacity remains within the three-subagent limit; sequence them if they require the cost of a new environment. T10 may only receive integration-ready deliveries awaiting combined evidence. K12 isolated experiments are mandatory for T13; T18 observes real use and is not a prerequisite for T17. T21 also applies to partial T18 failure. If T20 fails, delivery waits; if the candidate changes, repeat the relevant gates from T11.
+Shared files change sequentially. T6/T7 may run in parallel only if independently verifiable in separate adapters and capacity remains within the three-subagent limit; sequence them if they require the cost of a new environment. T10 may only receive integration-ready deliveries awaiting combined evidence. Except for the owner's offline-only skip above, K12 isolated experiments are mandatory for T13; T18 observes real use and is not a prerequisite for T17. T21 also applies to partial T18 failure. If T20 fails, live delivery waits; if the candidate changes, repeat the relevant gates from T11.
 
 Local implementation and testing may begin in a separate workspace after F-002/T13. If the F-002 baseline changes, renew affected evidence. External publication and a real pilot are not conditions for local testing. T21 always runs for pilot findings. The PO reopens the relevant task; if code changes, create a new candidate at T10, reassess T11–T17 and repeat the affected pilot. If T21 rollback cannot be verified, T19 remains closed.
 

@@ -4,6 +4,8 @@
 
 This is an inactive offline delivery; full F-001 acceptance and client activation remain open. The checked-in delivery record is an earlier discovery snapshot, not a current candidate or acceptance report.
 
+**Owner scope decision — inactive offline delivery only:** Real-client validation and the live pilot are **SKIPPED**, not passed. They and their pilot-only observation and rollback steps are not prerequisites for this separate offline delivery, superseding the live-client and pilot prerequisites below for that delivery only. No client installation, production activation, live enforcement claim or full F-001 acceptance follows from this decision. Requirements for any later live rollout remain in force and need separate authorization.
+
 ## Boundary with F-002
 
 Apply a focused-context approach to every assignment and recheck. For a reopened finding, start with the affected criterion, prior evidence, candidate diff and reproduction. Expand to related paths when the impact requires it. Preserve all mandatory checks and record what remains unverified.
