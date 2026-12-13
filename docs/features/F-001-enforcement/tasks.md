@@ -3,19 +3,20 @@
 [Main work](../../tasks.md#phase-2) · [Criteria](plan.md) · [Handoff](delivery-record.md)
 
 All rows are F-001 leaf tasks. T0 approved isolated discovery. Live pilots and protection rollout require separate authorization.
+The checked-in handoff is an earlier discovery snapshot; this inactive offline delivery is not full F-001 acceptance.
 
 | ID | Owner | Prerequisite | Criterion and completion evidence | Status |
 |---|---|---|---|---|
 | T0 | PO | F-002/T13 (product acceptance) | K1–K13: [verified baseline and measurement decisions](delivery-record.md#current-handoff-note) | Completed |
 | T1 | Developer | T0 + authorization | K1, K9, K10, K13: [issue #13](https://github.com/yildizib/engineering-skills-lab/issues/13), separate worktree, [documented isolation limitation](t1-discovery.md); client probes NOT RUN, protection DEGRADED | Completed |
-| T2 | Developer | T1 | K1, K4, K5: shared decision and identity contract, classification, cost/approval and retry scenarios | In progress |
-| T3 | Developer | T2 | K2–K7: v1-compatible execution, resource reservation, process tracking, reuse and cancellation evidence | Waiting |
-| T4 | Developer | T3 | K7, K8, K12: recovery, maintenance preview/apply, reporting and retention boundaries | Waiting |
-| T5 | Developer | T3 | K1, K9: OpenCode adapter and sample client contract results | Waiting |
-| T6 | Developer | T5 | K1, K9: Codex adapter, permission and failure scenarios | Waiting |
-| T7 | Developer | T5 | K1, K9: Claude adapter, version limitations and failure scenarios | Waiting |
-| T8 | Developer | T4–T7 | K9, K10, K12: doctor, idempotent installation, migration and rollback evidence | Waiting |
-| T9 | Developer | T2 | K11, K13: F-002 role, capacity and Git authority enforcement, candidate and evidence gates, early CI and invalidation scenarios | Waiting |
+| T2 | Developer | T1 | K1, K4, K5: shared contract `6a89043`; [implementation](../../../scripts/guard_contract.py) and [offline fixtures](../../../tests/test_guard_contract.py) | Completed |
+| T3 | Developer | T2 | K2–K7: v1-compatible execution, resource reservation, process tracking, reuse and cancellation evidence | In progress |
+| T4 | Developer | T3 foundation | K7, K8, K12: recovery, maintenance preview/apply, reporting and retention boundaries | In progress |
+| T5 | Developer | T3 foundation | K1, K9: shared decision protocol and OpenCode offline fixture results on `task/f-001-opencode`; real client verification remains gated | In progress |
+| T6 | Developer | T5 offline mapping for fixtures | K1, K9: Codex adapter on `task/f-001-codex`; real client verification remains gated | In progress |
+| T7 | Developer | T5 offline mapping for fixtures | K1, K9: Claude Code adapter on `task/f-001-claude`; real client verification remains gated | In progress |
+| T8 | Developer | T4 ownership and T5–T7 snapshot for offline work; T4–T7 for acceptance | K9, K10, K12: inert staging, doctor, idempotent installation, migration and rollback evidence | In progress |
+| T9 | Developer | T2 | K11, K13: evaluator and slot reservations `4d8842e`; trusted host verification and direct/MCP routing outstanding | In progress |
 | T10 | Developer | T1–T9 | K1–K13: single candidate, adapter/gate connections, targeted checks and commit | Waiting |
 | T11 | Reviewer | T10 | K1–K13: candidate review and Architect opinion PASS due to risk | Waiting |
 | T12 | Developer | T11 | K9–K10: required package/build for the same candidate, verified output or justified not applicable | Waiting |

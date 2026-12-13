@@ -12,4 +12,4 @@
 
 | ID | Work | Priority | Phase | Mandatory | Status | Records |
 |---|---|---|---|---|---|---|
-| F-001 | Resource Guard and client policies | P0 | 2 | Yes | In progress — planning | [Plan](features/F-001-enforcement/plan.md) · [Tasks](features/F-001-enforcement/tasks.md) · [Delivery](features/F-001-enforcement/delivery-record.md) |
+| F-001 | Resource Guard and client policies | P0 | 2 | Yes | In progress — inactive offline delivery | [Plan](features/F-001-enforcement/plan.md) · [Tasks](features/F-001-enforcement/tasks.md) · [Delivery](features/F-001-enforcement/delivery-record.md) |
