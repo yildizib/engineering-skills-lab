@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -43,7 +44,8 @@ class Resources(unittest.TestCase):
         args = dict(command=[sys.executable, "-c", code], task="F-02/T1", scratch=False,
                     volume=[], peak_gib=2, artifact=None, image=None, fingerprint=None, download=False)
         return guard.execute(argparse.Namespace(**{**args, **options}),
-                             verify_quiescent=lambda record, result: "b" * 64)
+                             verify_quiescent=lambda record, result: "b" * 64,
+                             verify_legacy_release=lambda *args: True)
 
     def test_capacity_guards_before_execution_and_deduplicates_volumes(self):
         self.disk(21)
@@ -101,18 +103,19 @@ class Resources(unittest.TestCase):
         result, _ = self.run_job("import os; open(os.environ['TMPDIR']+'/.env','w')", scratch=True)
         scratch = Path(result["scratch"])
         run_id = result["run"]
-        self.assertEqual(guard.cleanup(run_id, True)["status"], "CLEANUP_PENDING")
+        cleanup = lambda apply: guard.cleanup(run_id, apply, verify_legacy_release=lambda *args: True)
+        self.assertEqual(cleanup(True)["status"], "CLEANUP_PENDING")
         self.assertTrue((scratch / ".env").exists())
         (scratch / ".env").unlink()
         os.chdir(self.root)
         with self.assertRaises(ValueError):
-            guard.cleanup(run_id, True)
+            cleanup(True)
         os.chdir(self.project)
-        self.assertEqual(guard.cleanup(run_id, False)["status"], "WOULD_REMOVE")
+        self.assertEqual(cleanup(False)["status"], "WOULD_REMOVE")
         self.assertTrue(scratch.exists())
-        self.assertEqual(guard.cleanup(run_id, True)["status"], "CLEANED")
+        self.assertEqual(cleanup(True)["status"], "CLEANED")
         self.assertFalse(scratch.exists())
-        self.assertEqual(guard.cleanup(run_id, True)["status"], "CLEANED")
+        self.assertEqual(cleanup(True)["status"], "CLEANED")
 
     def test_symlink_or_unfinished_record_blocks_cleanup(self):
         result, _ = self.run_job("exit(1)", scratch=True)
@@ -120,12 +123,12 @@ class Resources(unittest.TestCase):
         scratch.rmdir()
         scratch.symlink_to(self.project)
         with self.assertRaises(ValueError):
-            guard.cleanup(result["run"], True)
+            guard.cleanup(result["run"], True, verify_legacy_release=lambda *args: True)
         self.assertTrue(self.project.is_dir())
         path = guard.STATE / f"run-{result['run']}.json"
         path.write_text(json.dumps(dict(result, status="RUNNING")))
         with self.assertRaises(ValueError):
-            guard.cleanup(result["run"], True)
+            guard.cleanup(result["run"], True, verify_legacy_release=lambda *args: True)
 
     def test_discovery_does_not_run_sdk(self):
         tool = self.root / "flutter"
@@ -137,8 +140,12 @@ class Resources(unittest.TestCase):
 
     def cli(self, *args):
         original = guard.execute
+        original_cleanup = guard.cleanup
         with patch.object(guard, "execute", side_effect=lambda args: original(
-                args, verify_quiescent=lambda record, result: "b" * 64)), \
+                args, verify_quiescent=lambda record, result: "b" * 64,
+                verify_legacy_release=lambda *args: True)), \
+                patch.object(guard, "cleanup", side_effect=lambda run_id, apply: original_cleanup(
+                    run_id, apply, verify_legacy_release=lambda *args: True)), \
                 patch.object(sys, "argv", ["resource-guard", *args]):
             return guard.main()
 
@@ -339,7 +346,8 @@ class Resources(unittest.TestCase):
                          "RECONCILED")
         self.assertEqual(path.read_bytes(), original)
         with self.assertRaisesRegex(ValueError, "reconciliation"):
-            self.run_job("pass")
+            with guard.reservation():
+                pass
         with guard.reservation(verify_legacy_release=lambda *args: True):
             pass
 
@@ -419,11 +427,58 @@ class Resources(unittest.TestCase):
     def test_unrelated_historical_terminal_records_do_not_require_legacy_reconciliation(self):
         guard.private_dir(guard.HOME)
         guard.private_dir(guard.STATE)
-        for index, record in enumerate(({"status": "PASS"}, {"status": "FAIL", "child_exit_code": 1},
-                                        {"status": "FAIL"})):
+        for index, record in enumerate(({"status": "PASS"}, {"status": "FAIL"})):
             (guard.STATE / ("run-" + ("%032x" % index) + ".json")).write_text(json.dumps(record))
         with guard.reservation():
             pass
+
+    def test_candidate_terminal_records_require_record_bound_trusted_provenance(self):
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        (guard.STATE / "heavy.lock").touch(mode=0o600)
+        cases = (("PASS", 0, None), ("FAIL", 0, None), ("FAIL", 7, None),
+                 ("PASS", 0, ""), ("FAIL", 2, 12), ("PASS", 0, "a" * 64))
+        for index, (status, exit_code, evidence) in enumerate(cases, 1):
+            with self.subTest(status=status, exit_code=exit_code, evidence=evidence):
+                identifier = "%032x" % index
+                path = guard.STATE / ("run-" + identifier + ".json")
+                record = {"run": identifier, "project": "fixture", "task": "work",
+                          "pid": 123, "status": status, "child_exit_code": exit_code}
+                if index != 1:
+                    record["quiescence_evidence"] = evidence
+                path.write_text(json.dumps(record))
+                original = path.read_bytes()
+                digest = hashlib.sha256(original).hexdigest()
+                with self.assertRaisesRegex(ValueError, "reconciliation"):
+                    with guard.reservation():
+                        pass
+                with self.assertRaisesRegex(ValueError, "reconciliation"):
+                    with guard.reservation(verify_legacy_release=lambda *args: False):
+                        pass
+                if not isinstance(evidence, str) or len(evidence) != 64:
+                    with self.assertRaisesRegex(ValueError, "reconciliation"):
+                        with guard.reservation(verify_legacy_release=lambda *args: True):
+                            pass
+                    guard.reconcile_legacy_output(identifier, lambda *args: "b" * 64)
+                    reference = "b" * 64
+                else:
+                    reference = evidence
+                def verifier(value, candidate_digest, candidate_reference, binding):
+                    return (value["run"] == identifier and candidate_digest == digest
+                            and candidate_reference == reference and binding["root"] == str(guard.HOME))
+                replayed_digest = hashlib.sha256(
+                    json.dumps({**record, "run": "f" * 32}).encode()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "reconciliation"):
+                    with guard.reservation(verify_legacy_release=lambda value, d, r, b: d == replayed_digest):
+                        pass
+                with self.assertRaisesRegex(ValueError, "reconciliation"):
+                    with guard.reservation(verify_legacy_release=lambda value, d, r, b: r == "f" * 64):
+                        pass
+                with guard.reservation(verify_legacy_release=verifier):
+                    pass
+                self.assertEqual(path.read_bytes(), original)
+                path.unlink()
+                (guard.STATE / ("legacy-output-" + identifier + ".json")).unlink(missing_ok=True)
 
     def test_ambiguous_record_has_actionable_status_but_no_output_recovery(self):
         guard.private_dir(guard.HOME)

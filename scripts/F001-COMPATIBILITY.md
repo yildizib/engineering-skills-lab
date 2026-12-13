@@ -13,3 +13,9 @@ its historical behavior safer. Do not activate F-001 concurrently with v1:
 a verified launcher transition and a protected, authenticated host evidence
 source remain prerequisites. Ambiguous historical records remain unchanged;
 only the candidate enforces its evidence-gated holds.
+
+Candidate-era terminal records that contain a child-exit field, including
+successful and nonzero exits, need record-specific trusted verification at
+each admission. An evidence reference in the record or a sidecar is not
+authority by itself. Without an integrated verifier, later candidate operations
+and cleanup remain blocked; this does not change the installed v1 runtime.

@@ -65,9 +65,8 @@ def _read_owned_record(path):
 
 def _ambiguous_terminal(path, record):
     return (re.fullmatch(r"run-[a-f0-9]{32}\.json", path.name) is not None
-            and record.get("status") == "FAIL"
-            and record.get("child_exit_code") == 0
-            and "quiescence_evidence" not in record)
+            and record.get("status") in ("PASS", "FAIL")
+            and "child_exit_code" in record)
 
 
 def _legacy_output_failure(path, record):
@@ -94,32 +93,40 @@ def _verified_legacy_release(path, original, record):
 
 
 def _trusted_legacy_release(path, original, record, verify, lock_fd):
-    """A protected sidecar is a reference, never authority by itself."""
-    if not callable(verify) or type(lock_fd) is not int or not _verified_legacy_release(path, original, record):
+    """Evidence references are never authority without record-bound verification."""
+    if not callable(verify) or type(lock_fd) is not int:
         return False
     sidecar = STATE / ("legacy-output-" + path.name[4:])
-    data, sidecar_identity = _read_owned_record(sidecar)
-    evidence = json.loads(data)
+    data, sidecar_identity = None, None
+    if _verified_legacy_release(path, original, record):
+        data, sidecar_identity = _read_owned_record(sidecar)
+        reference = json.loads(data)["evidence"]
+    else:
+        reference = record.get("quiescence_evidence") if _ambiguous_terminal(path, record) else None
+        if not isinstance(reference, str) or not re.fullmatch("[a-f0-9]{64}", reference):
+            return False
     home, state, lock = HOME.lstat(), STATE.lstat(), os.fstat(lock_fd)
     named_lock = (STATE / "heavy.lock").lstat()
     if ((named_lock.st_dev, named_lock.st_ino) != (lock.st_dev, lock.st_ino)
             or not stat.S_ISREG(named_lock.st_mode)):
         return False
     current, record_identity = _read_owned_record(path)
-    if current != original or not _verified_legacy_release(path, original, record):
+    if current != original or (data is not None and not _verified_legacy_release(path, original, record)):
         return False
     binding = MappingProxyType({"root": str(HOME),
                                 "root_identity": (home.st_dev, home.st_ino),
                                 "state_identity": (state.st_dev, state.st_ino),
                                 "lock_identity": (lock.st_dev, lock.st_ino)})
     if verify(MappingProxyType(dict(record)), hashlib.sha256(original).hexdigest(),
-              evidence["evidence"], binding) is not True:
+              reference, binding) is not True:
         return False
     current, current_identity = _read_owned_record(path)
-    current_sidecar, current_sidecar_identity = _read_owned_record(sidecar)
+    if data is not None:
+        current_sidecar, current_sidecar_identity = _read_owned_record(sidecar)
+        if current_sidecar != data or current_sidecar_identity != sidecar_identity:
+            return False
     named_home, named_state, named_lock = HOME.lstat(), STATE.lstat(), (STATE / "heavy.lock").lstat()
     return (current == original and current_identity == record_identity
-            and current_sidecar == data and current_sidecar_identity == sidecar_identity
             and (named_home.st_dev, named_home.st_ino) == binding["root_identity"]
             and (named_state.st_dev, named_state.st_ino) == binding["state_identity"]
             and (named_lock.st_dev, named_lock.st_ino) == binding["lock_identity"])
@@ -515,10 +522,10 @@ def execute(args, verify_quiescent=None, verify_legacy_release=None):
             save(path, record)
 
 
-def cleanup(run_id, apply):
+def cleanup(run_id, apply, verify_legacy_release=None):
     if not re.fullmatch("[a-f0-9]{32}", run_id):
         raise ValueError("Invalid run ID")
-    with reservation():
+    with reservation(verify_legacy_release=verify_legacy_release):
         path = STATE / f"run-{run_id}.json"
         record = json.loads(path.read_text())
         project = project_id()

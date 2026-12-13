@@ -170,7 +170,8 @@ class Installation(unittest.TestCase):
             "scratch=False,volume=[],peak_gib=1,artifact=Path('missing') if sys.argv[2]!='ok' else None,"
             "image=None,fingerprint='a'*64 if sys.argv[2]!='ok' else None,download=False)\n"
             "try:\n"
-            " result=g.execute(a,verify_quiescent=lambda record,result:'f'*64);print(result[1])\n"
+            " result=g.execute(a,verify_quiescent=lambda record,result:'f'*64,"
+            "verify_legacy_release=lambda *args:True);print(result[1])\n"
             "except ValueError as e:\n print(str(e))\n"
         )
         env = dict(os.environ, ENGINEERING_SKILLS_LAB_HOME=str(lab_home), PYTHONPATH="")
