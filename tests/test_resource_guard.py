@@ -40,6 +40,18 @@ class Resources(unittest.TestCase):
     def disk(self, free):
         self.usage.return_value = argparse.Namespace(total=400 * guard.GIB, free=free * guard.GIB)
 
+    def tree_identity(self):
+        result = {}
+        for base, directories, files in os.walk(self.root, followlinks=False):
+            for name in (*directories, *files):
+                path = Path(base) / name
+                info = path.lstat()
+                result[str(path.relative_to(self.root))] = (
+                    info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size,
+                    info.st_mtime_ns, info.st_ctime_ns,
+                    path.read_bytes() if path.is_file() and not path.is_symlink() else None)
+        return result
+
     def run_job(self, code, **options):
         args = dict(command=[sys.executable, "-c", code], task="F-02/T1", scratch=False,
                     volume=[], peak_gib=2, artifact=None, image=None, fingerprint=None, download=False)
@@ -111,7 +123,9 @@ class Resources(unittest.TestCase):
         with self.assertRaises(ValueError):
             cleanup(True)
         os.chdir(self.project)
+        before = self.tree_identity()
         self.assertEqual(cleanup(False)["status"], "WOULD_REMOVE")
+        self.assertEqual(self.tree_identity(), before)
         self.assertTrue(scratch.exists())
         self.assertEqual(cleanup(True)["status"], "CLEANED")
         self.assertFalse(scratch.exists())
@@ -198,11 +212,28 @@ class Resources(unittest.TestCase):
         self.assertEqual(child(crash + cleanup).returncode, 71)
         receipt = guard.STATE / ("cleanup-" + identifier + ".json")
         self.assertEqual(receipt.stat().st_nlink, 2)
+        before = self.tree_identity()
+        preview = ("original=g.cleanup\n"
+                   "g.cleanup=lambda run,apply:original(run,apply,verify_legacy_release=lambda *args:True)\n"
+                   "sys.argv=['guard','cleanup','--run',sys.argv[3],'--dry-run']\n"
+                   "print(g.main()[0]['status'])\n")
+        for _ in range(2):
+            result = child(preview)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "REPAIR_PENDING")
+            self.assertEqual(self.tree_identity(), before)
+        refused = child("print(g.cleanup(sys.argv[3],True,verify_legacy_release=lambda *args:False))\n")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(self.tree_identity(), before)
         retried = child(cleanup)
         self.assertEqual(retried.returncode, 0, retried.stderr)
         self.assertEqual(retried.stdout.strip(), "CLEANED")
         self.assertEqual(receipt.stat().st_nlink, 1)
         self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(child(cleanup).stdout.strip(), "CLEANED")
+        after = self.tree_identity()
+        self.assertEqual(child(preview).stdout.strip(), "CLEANED")
+        self.assertEqual(self.tree_identity(), after)
 
     def test_status_reports_receipt_conflict_without_hiding_other_runs(self):
         conflict, _ = self.run_job("pass", scratch=True)
@@ -219,8 +250,27 @@ class Resources(unittest.TestCase):
         after = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
                  for p in guard.STATE.iterdir() if p.is_file()}
         self.assertEqual(after, before)
+        tree_before = self.tree_identity()
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            guard.cleanup(conflict["run"], False, lambda *args: True)
+        self.assertEqual(self.tree_identity(), tree_before)
         with self.assertRaisesRegex(ValueError, "conflicts"):
             guard.cleanup(conflict["run"], True, lambda *args: True)
+
+    def test_dry_run_with_missing_state_never_creates_anything(self):
+        before = self.tree_identity()
+        command = [sys.executable, "-B", guard.__file__, "cleanup", "--run", "a" * 32, "--dry-run"]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.tree_identity(), before)
+        self.assertFalse(self.home.exists())
+        guard.private_dir(guard.HOME)
+        guard.private_dir(guard.STATE)
+        before = self.tree_identity()
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.tree_identity(), before)
+        self.assertFalse((guard.STATE / "heavy.lock").exists())
 
     def test_interrupted_publication_rejects_unowned_link_name(self):
         result, _ = self.run_job("pass", scratch=True)

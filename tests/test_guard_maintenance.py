@@ -22,6 +22,7 @@ class MaintenanceTests(unittest.TestCase):
             self.addCleanup(item.stop)
         v1.private_dir(v1.HOME)
         v1.private_dir(v1.STATE)
+        (v1.STATE / "heavy.lock").touch(mode=0o600)
         self.run = "a" * 32
         self.project = "b" * 24
         self.scratch = self.root / "engineering-skills-lab" / self.project / v1.token("task") / self.run
@@ -40,6 +41,15 @@ class MaintenanceTests(unittest.TestCase):
         self.assertFalse(self.scratch.exists())
         self.assertTrue(json.loads(self.path.read_text())["cleaned"])
         self.assertEqual(maintenance.apply(candidate, self.verify), "CLEANED")
+
+    def test_preview_does_not_create_missing_lock(self):
+        lock = v1.STATE / "heavy.lock"
+        lock.unlink()
+        before = {p.name: p.read_bytes() for p in v1.STATE.iterdir()}
+        with self.assertRaises(FileNotFoundError):
+            maintenance.preview(self.run, self.verify)
+        self.assertFalse(lock.exists())
+        self.assertEqual({p.name: p.read_bytes() for p in v1.STATE.iterdir()}, before)
 
     def test_apply_requires_launcher_transition(self):
         candidate = maintenance.preview(self.run, self.verify)

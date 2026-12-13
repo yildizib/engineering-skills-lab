@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import re
 import stat
-import tempfile
 
 from scripts import guard_recovery
 from scripts import resource_guard as v1
@@ -52,7 +51,7 @@ def _inspect(run, verify):
             or type(record.get("device")) is not int or type(record.get("inode")) is not int):
         raise ValueError("Unverified scratch ownership")
     v1.task_id(record["task"])
-    path = (Path(tempfile.gettempdir()).resolve() / "engineering-skills-lab" /
+    path = (v1._read_only_temp_root() / "engineering-skills-lab" /
             record["project"] / v1.token(record["task"]) / run)
     if record.get("scratch") != str(path):
         raise ValueError("Scratch path mismatch")
@@ -80,7 +79,7 @@ def _inspect(run, verify):
 
 
 def preview(run, verify=None):
-    with v1.reservation():
+    with v1.readonly_reservation():
         candidate, parent, _ = _inspect(run, verify)
         if parent is not None:
             os.close(parent)

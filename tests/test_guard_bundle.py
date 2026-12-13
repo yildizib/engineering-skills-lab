@@ -76,6 +76,16 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unverified"):
             bundle.rollback(self.root, preview, lambda *args: False)
 
+    def test_preview_does_not_create_missing_bundle_lock(self):
+        identifier = bundle.stage(self.root, self.verify)
+        lock = self.root / ".bundle.lock"
+        lock.unlink()
+        before = sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*"))
+        with self.assertRaises(FileNotFoundError):
+            bundle.preview_rollback(self.root, identifier, self.verify)
+        self.assertFalse(lock.exists())
+        self.assertEqual(sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*")), before)
+
     def test_rollback_resumes_and_preserves_lock_and_receipt(self):
         identifier = bundle.stage(self.root, self.verify)
         preview = bundle.preview_rollback(self.root, identifier, self.verify)

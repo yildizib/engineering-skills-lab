@@ -53,7 +53,8 @@ def _open_directory(path):
 
 def _root(root, action, verify):
     path = Path(root)
-    parent = Path(tempfile.gettempdir()).resolve() / "engineering-skills-lab" / "offline-bundles"
+    temporary = v1._read_only_temp_root() if action in ("preview", "doctor") else Path(tempfile.gettempdir()).resolve()
+    parent = temporary / "engineering-skills-lab" / "offline-bundles"
     if path.parent != parent or not re.fullmatch("[a-f0-9]{32}", path.name):
         raise ValueError("Root is outside disposable Lab staging")
     fd = _open_directory(path)
@@ -68,7 +69,15 @@ def _root(root, action, verify):
         raise
 
 
-def _lock(fd):
+def _lock(fd, create=True):
+    if not create:
+        lock = os.open(".bundle.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        info = os.fstat(lock)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            os.close(lock)
+            raise ValueError("Invalid staging lock")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return lock
     try:
         lock = os.open(".bundle.lock", os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW,
                        0o600, dir_fd=fd)
@@ -248,7 +257,7 @@ def preview_rollback(root, identifier, verify=None):
     path, root_fd = _root(root, "preview", verify)
     lock = None
     try:
-        lock = _lock(root_fd)
+        lock = _lock(root_fd, create=False)
         _reverify(path, root_fd, "preview", verify)
         return RollbackPreview(identifier, _inspect(_bundle(path, identifier), identifier))
     finally:

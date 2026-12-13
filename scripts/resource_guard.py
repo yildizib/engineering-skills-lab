@@ -63,7 +63,7 @@ def _read_owned_record(path):
         os.close(fd)
 
 
-def _recover_published_link(path, prefix, validate):
+def _recover_published_link(path, prefix, validate, repair=True):
     """Finish an interrupted no-clobber link while holding the heavy lock."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -101,6 +101,8 @@ def _recover_published_link(path, prefix, validate):
                 != (info.st_dev, info.st_ino, info.st_nlink, info.st_size,
                     info.st_mtime_ns, info.st_ctime_ns)):
             raise ValueError("Interrupted publication changed")
+        if not repair:
+            return True
         matches[0].unlink()
         directory_fd = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
@@ -332,6 +334,31 @@ def reservation(verify_legacy_release=None):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Another heavy operation is active; reassess the need when it finishes") from None
+        for path in STATE.glob("capacity-*.json"):
+            record = json.loads(path.read_text())
+            if not isinstance(record, dict) or record.get("status") != "CLOSED":
+                raise ValueError("An unresolved capacity reservation requires reconciliation")
+        check_unresolved_runs(verify_legacy_release=verify_legacy_release, lock_fd=fd)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def readonly_reservation(verify_legacy_release=None):
+    """Acquire the existing lock without creating or repairing filesystem state."""
+    for path in (HOME, STATE):
+        info = path.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022):
+            raise ValueError("Unsafe Lab directory")
+    fd = os.open(STATE / "heavy.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        info = os.fstat(fd)
+        named = (STATE / "heavy.lock").lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid()
+                or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
+            raise ValueError("Unverifiable Lab lock")
         for path in STATE.glob("capacity-*.json"):
             record = json.loads(path.read_text())
             if not isinstance(record, dict) or record.get("status") != "CLOSED":
@@ -637,10 +664,28 @@ def _status_run(record, original):
     return record if record.get("status") == "RUNNING" else None
 
 
+def _read_only_temp_root():
+    # Unlike tempfile.gettempdir(), this never probes a directory by creating files.
+    root = tempfile.tempdir or next((os.environ[k] for k in ("TMPDIR", "TEMP", "TMP")
+                                    if os.environ.get(k)), "/tmp")
+    return Path(root).resolve()
+
+
+def _preview_scratch(record, project, run_id):
+    parent = _read_only_temp_root()
+    for part in ("engineering-skills-lab", project, token(record["task"])):
+        parent = parent / part
+        info = parent.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022):
+            raise ValueError("Unsafe scratch parent")
+    return parent / run_id
+
+
 def cleanup(run_id, apply, verify_legacy_release=None):
     if not re.fullmatch("[a-f0-9]{32}", run_id):
         raise ValueError("Invalid run ID")
-    with reservation(verify_legacy_release=verify_legacy_release):
+    reserve = reservation if apply else readonly_reservation
+    with reserve(verify_legacy_release=verify_legacy_release):
         path = STATE / f"run-{run_id}.json"
         original, _ = _read_owned_record(path)
         record = json.loads(original)
@@ -655,11 +700,18 @@ def cleanup(run_id, apply, verify_legacy_release=None):
                 return json.loads(data) == _cleanup_receipt_payload(record, original)
             except (ValueError, TypeError):
                 return False
-        _recover_published_link(_cleanup_receipt_path(run_id), ".cleanup-", valid_interrupted_receipt)
+        pending_repair = _recover_published_link(_cleanup_receipt_path(run_id), ".cleanup-",
+                                                 valid_interrupted_receipt, repair=apply)
+        if pending_repair:
+            try:
+                Path(record["scratch"]).lstat()
+            except FileNotFoundError:
+                return {"status": "REPAIR_PENDING", "reason": "Interrupted receipt publication; apply must reverify"}
+            raise ValueError("Cleanup receipt conflicts with existing scratch")
         if _cleanup_receipt(record, original):
             return {"status": "CLEANED"}
-        parent = scratch_parent(project, token(record["task"]))
-        scratch = parent / run_id
+        scratch = (scratch_parent(project, token(record["task"])) / run_id if apply
+                   else _preview_scratch(record, project, run_id))
         info = scratch.lstat()
         if (str(scratch) != record["scratch"] or not stat.S_ISDIR(info.st_mode)
                 or (info.st_dev, info.st_ino) != (record["device"], record["inode"])):
