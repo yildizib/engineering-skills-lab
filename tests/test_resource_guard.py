@@ -272,6 +272,76 @@ class Resources(unittest.TestCase):
         self.assertEqual(self.tree_identity(), before)
         self.assertFalse((guard.STATE / "heavy.lock").exists())
 
+    def test_fresh_process_falls_back_from_missing_tmpdir_without_preview_writes(self):
+        usable = self.root / "usable-temp"
+        usable.mkdir()
+        env = dict(os.environ, TMPDIR=str(self.root / "missing-temp"), TEMP=str(usable))
+        env.pop("TMP", None)
+        bootstrap = (
+            "import argparse,importlib.util,sys\n"
+            "s=importlib.util.spec_from_file_location('g',sys.argv[1]);"
+            "g=importlib.util.module_from_spec(s);s.loader.exec_module(g)\n"
+        )
+        create = (
+            "g.preflight=lambda *args,**kw:{'allowed':True}\n"
+            "a=argparse.Namespace(command=[sys.executable,'-c','pass'],task='fixture',scratch=True,"
+            "volume=[],peak_gib=1,artifact=None,image=None,fingerprint=None,download=False)\n"
+            "r,c=g.execute(a,verify_quiescent=lambda *args:'a'*64);print(r['run'])\n"
+        )
+        command = [sys.executable, "-B", "-c", bootstrap + create, guard.__file__]
+        created = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+        identifier = created.stdout.strip()
+        record = json.loads((guard.STATE / ("run-" + identifier + ".json")).read_text())
+        self.assertEqual(record["temp_root"][0], str(usable.resolve()))
+        def invoke(apply):
+            code = bootstrap + ("print(g.cleanup(sys.argv[2],%s,lambda *args:True)['status'])\n" % apply)
+            return subprocess.run([sys.executable, "-B", "-c", code, guard.__file__, identifier],
+                                  env=env, capture_output=True, text=True, check=True).stdout.strip()
+        before = self.tree_identity()
+        self.assertEqual(invoke(False), "WOULD_REMOVE")
+        self.assertEqual(self.tree_identity(), before)
+        self.assertEqual(invoke(True), "CLEANED")
+        self.assertEqual(invoke(True), "CLEANED")
+
+    def test_temp_root_selection_and_replacement_fail_closed(self):
+        usable = self.root / "usable"
+        usable.mkdir()
+        alias = self.root / "alias"
+        alias.symlink_to(usable, target_is_directory=True)
+        invalid = self.root / "not-a-directory"
+        invalid.write_text("not a directory")
+        with patch.object(tempfile, "tempdir", None), \
+             patch.dict(os.environ, {"TMPDIR": str(invalid), "TEMP": str(alias), "TMP": ""}):
+            root, identity = guard._validated_temp_root()
+            self.assertEqual(root, usable.resolve())
+            self.assertEqual(identity, (usable.stat().st_dev, usable.stat().st_ino))
+        inaccessible = self.root / "inaccessible"
+        inaccessible.mkdir(mode=0o500)
+        with patch.object(tempfile, "tempdir", None), \
+             patch.dict(os.environ, {"TMPDIR": str(inaccessible), "TEMP": str(alias), "TMP": ""}):
+            self.assertEqual(guard._validated_temp_root()[0], usable.resolve())
+        replacement = self.root / "replacement"
+        replacement.mkdir()
+        with patch.object(tempfile, "tempdir", None), \
+             patch.dict(os.environ, {"TMPDIR": str(alias), "TEMP": "", "TMP": ""}):
+            record, _ = self.run_job("pass", scratch=True)
+            alias.unlink()
+            alias.symlink_to(replacement, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "root binding"):
+                guard.cleanup(record["run"], False, lambda *args: True)
+            self.assertTrue(Path(record["scratch"]).is_dir())
+            alias.unlink()
+            alias.symlink_to(usable, target_is_directory=True)
+        with patch.object(tempfile, "tempdir", str(usable)):
+            record, _ = self.run_job("pass", scratch=True)
+            self.assertEqual(guard.cleanup(record["run"], False, lambda *args: True)["status"], "WOULD_REMOVE")
+            usable.rename(self.root / "old-usable")
+            usable.mkdir()
+            (self.root / "old-usable" / "engineering-skills-lab").rename(usable / "engineering-skills-lab")
+            with self.assertRaisesRegex(ValueError, "root binding"):
+                guard.cleanup(record["run"], True, lambda *args: True)
+            self.assertTrue(Path(record["scratch"]).is_dir())
+
     def test_interrupted_publication_rejects_unowned_link_name(self):
         result, _ = self.run_job("pass", scratch=True)
         guard.cleanup(result["run"], True, lambda *args: True)

@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 import re
 import stat
-import tempfile
 import uuid
 
 from scripts import resource_guard as v1
@@ -53,7 +52,7 @@ def _open_directory(path):
 
 def _root(root, action, verify):
     path = Path(root)
-    temporary = v1._read_only_temp_root() if action in ("preview", "doctor") else Path(tempfile.gettempdir()).resolve()
+    temporary, _ = v1._validated_temp_root()
     parent = temporary / "engineering-skills-lab" / "offline-bundles"
     if path.parent != parent or not re.fullmatch("[a-f0-9]{32}", path.name):
         raise ValueError("Root is outside disposable Lab staging")
@@ -171,7 +170,9 @@ def _snapshot():
 
 
 def _manifest(files):
-    return json.dumps({"version": VERSION, "files": {name: _digest(files[name]) for name in FILES}},
+    root, identity = v1._validated_temp_root()
+    return json.dumps({"version": VERSION, "temp_root": [str(root), *identity],
+                       "files": {name: _digest(files[name]) for name in FILES}},
                       sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -189,11 +190,14 @@ def _inspect(bundle, identifier):
         raise ValueError("Bundle manifest changed")
     manifest = json.loads(data)
     if (not isinstance(manifest, dict) or manifest.get("version") != VERSION
-            or set(manifest) != {"version", "files"} or not isinstance(manifest["files"], dict)
+            or set(manifest) != {"version", "files", "temp_root"} or not isinstance(manifest["files"], dict)
             or set(manifest["files"]) != set(FILES)
             or any(not isinstance(x, str) or not re.fullmatch("[a-f0-9]{64}", x)
                    for x in manifest["files"].values())):
         raise ValueError("Invalid bundle manifest")
+    root = v1._verify_temp_root(manifest["temp_root"])
+    if bundle.parents[4] != root:
+        raise ValueError("Bundle temporary root changed")
     identities = [("manifest.json", manifest_identity)]
     for name in FILES:
         parent = _open_directory(bundle / Path(name).parent)
@@ -251,6 +255,7 @@ def stage(root, verify=None):
 class RollbackPreview:
     identifier: str
     identities: tuple
+    temp_root: tuple
 
 
 def preview_rollback(root, identifier, verify=None):
@@ -259,7 +264,10 @@ def preview_rollback(root, identifier, verify=None):
     try:
         lock = _lock(root_fd, create=False)
         _reverify(path, root_fd, "preview", verify)
-        return RollbackPreview(identifier, _inspect(_bundle(path, identifier), identifier))
+        root, identity = v1._validated_temp_root()
+        identities = _inspect(_bundle(path, identifier), identifier)
+        v1._verify_temp_root([str(root), *identity])
+        return RollbackPreview(identifier, identities, (str(root), *identity))
     finally:
         if lock is not None:
             os.close(lock)
@@ -270,13 +278,15 @@ def rollback(root, preview, verify=None):
     if (not isinstance(preview, RollbackPreview)
             or tuple(name for name, _ in preview.identities) != ("manifest.json", *FILES)):
         raise ValueError("Prior rollback preview required")
+    v1._verify_temp_root(list(preview.temp_root))
     path, root_fd = _root(root, "rollback", verify)
     lock = None
     try:
         lock = _lock(root_fd)
         _reverify(path, root_fd, "rollback", verify)
         bundle = _bundle(path, preview.identifier)
-        receipt = json.dumps({"bundle": preview.identifier, "identities": preview.identities},
+        receipt = json.dumps({"bundle": preview.identifier, "identities": preview.identities,
+                              "temp_root": preview.temp_root},
                              separators=(",", ":")).encode()
         receipt_path = path / (".rollback-" + _digest(receipt) + ".json")
         try:
@@ -305,6 +315,7 @@ def rollback(root, preview, verify=None):
                 raise ValueError("Rollback target changed")
             remaining.append((name, identity))
         # The verifier guarantees no consumers and exclusive mutation throughout.
+        v1._verify_temp_root(list(preview.temp_root))
         _reverify(path, root_fd, "rollback", verify)
         for name, identity in reversed(remaining):
             target = bundle / name
@@ -332,12 +343,13 @@ def resume_rollback(root, receipt_id, verify=None):
         if _digest(data) != receipt_id:
             raise ValueError("Rollback receipt changed")
         record = json.loads(data)
-        if (not isinstance(record, dict) or set(record) != {"bundle", "identities"}
+        if (not isinstance(record, dict) or set(record) != {"bundle", "identities", "temp_root"}
                 or not isinstance(record["bundle"], str)
                 or not re.fullmatch("[a-f0-9]{64}", record["bundle"])
                 or not isinstance(record["identities"], list)
                 or len(record["identities"]) != len(FILES) + 1):
             raise ValueError("Invalid rollback receipt")
+        v1._verify_temp_root(record["temp_root"])
         identities = []
         for item in record["identities"]:
             if (not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str)
@@ -347,7 +359,7 @@ def resume_rollback(root, receipt_id, verify=None):
             identities.append((item[0], tuple(item[1])))
         if tuple(name for name, _ in identities) != ("manifest.json", *FILES):
             raise ValueError("Invalid rollback receipt")
-        preview = RollbackPreview(record["bundle"], tuple(identities))
+        preview = RollbackPreview(record["bundle"], tuple(identities), tuple(record["temp_root"]))
     finally:
         if lock is not None:
             os.close(lock)

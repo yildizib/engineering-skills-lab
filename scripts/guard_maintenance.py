@@ -51,7 +51,7 @@ def _inspect(run, verify):
             or type(record.get("device")) is not int or type(record.get("inode")) is not int):
         raise ValueError("Unverified scratch ownership")
     v1.task_id(record["task"])
-    path = (v1._read_only_temp_root() / "engineering-skills-lab" /
+    path = (v1._verify_temp_root(record.get("temp_root")) / "engineering-skills-lab" /
             record["project"] / v1.token(record["task"]) / run)
     if record.get("scratch") != str(path):
         raise ValueError("Scratch path mismatch")
@@ -97,6 +97,7 @@ def apply(candidate, verify=None):
         try:
             if current != candidate:
                 raise ValueError("Preview is stale")
+            v1._verify_temp_root(record.get("temp_root"))
             state_fd = os.open(v1.STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
             try:
                 latest = guard_recovery._read_record(state_fd, "run-" + candidate.run + ".json")

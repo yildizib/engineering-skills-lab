@@ -16,7 +16,6 @@ import re
 import subprocess
 import time
 import stat
-import tempfile
 from pathlib import Path
 
 from scripts import guard_contract as contract
@@ -77,7 +76,7 @@ def _check_target(target):
 @contextmanager
 def _admitted_targets(peak_gib, volumes):
     """Pin every named target before sampling its own filesystem."""
-    paths = (Path.cwd(), v1.HOME, Path(tempfile.gettempdir()), *(Path(p).absolute() for p in volumes))
+    paths = (Path.cwd(), v1.HOME, v1._validated_temp_root()[0], *(Path(p).absolute() for p in volumes))
     targets = []
     try:
         for path in paths:

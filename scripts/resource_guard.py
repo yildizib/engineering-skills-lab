@@ -394,12 +394,47 @@ def disk_limits():
     return floor, percent
 
 
+def _validated_temp_root():
+    """Select one usable canonical temp root without creating probe files."""
+    candidates = ([tempfile.tempdir] if tempfile.tempdir is not None else
+                  [os.environ.get(k) for k in ("TMPDIR", "TEMP", "TMP")] + ["/tmp", "/var/tmp", "/usr/tmp"])
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            path = Path(os.fsdecode(candidate)).resolve(strict=True)
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except (FileNotFoundError, NotADirectoryError, PermissionError):
+            continue
+        try:
+            opened = os.fstat(fd)
+            named = path.stat()
+            source = os.stat(candidate)
+            if ((opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino)
+                    or (opened.st_dev, opened.st_ino) != (source.st_dev, source.st_ino)
+                    or not stat.S_ISDIR(opened.st_mode)):
+                raise ValueError("Temporary root changed")
+            if not opened.st_mode & 0o222 or not os.access(path, os.W_OK | os.X_OK):
+                continue
+            return path, (opened.st_dev, opened.st_ino)
+        finally:
+            os.close(fd)
+    raise ValueError("No verifiable usable temporary root")
+
+
+def _verify_temp_root(identity):
+    path, observed = _validated_temp_root()
+    if not isinstance(identity, list) or identity != [str(path), *observed]:
+        raise ValueError("Temporary root binding changed or is unavailable")
+    return path
+
+
 def volumes(extra):
     for path in extra:
         if not path.is_dir():
             raise ValueError(f"Additional disk directory does not exist: {path}")
     seen = set()
-    for path in (Path.cwd(), HOME, Path(tempfile.gettempdir()), *extra):
+    for path in (Path.cwd(), HOME, _validated_temp_root()[0], *extra):
         while not path.exists():
             if path == path.parent:
                 raise ValueError("Disk not found")
@@ -425,8 +460,8 @@ def preflight(peak, extra, download=False):
     return {"volumes": checks, "allowed": all(c["allowed"] for c in checks)}
 
 
-def scratch_parent(project, task):
-    root = Path(tempfile.gettempdir()).resolve()
+def scratch_parent(project, task, root=None):
+    root = root if root is not None else _validated_temp_root()[0]
     for part in ("engineering-skills-lab", project, task):
         root = private_dir(root / part)
     return root
@@ -559,11 +594,15 @@ def execute(args, verify_quiescent=None, verify_legacy_release=None):
                       pid=os.getpid(), peak_gib=args.peak_gib, status="RUNNING")
         env = os.environ.copy()
         if args.scratch:
-            parent = scratch_parent(project, token(args.task))
+            root, root_identity = _validated_temp_root()
+            parent = scratch_parent(project, token(args.task), root)
             scratch = parent / run_id
             scratch.mkdir(mode=0o700)
             info = scratch.stat()
-            record.update(scratch=str(scratch), device=info.st_dev, inode=info.st_ino)
+            if _validated_temp_root() != (root, root_identity):
+                raise ValueError("Temporary root changed during scratch creation")
+            record.update(scratch=str(scratch), device=info.st_dev, inode=info.st_ino,
+                          temp_root=[str(root), *root_identity])
             env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch))
         save(path, record)
         try:
@@ -664,15 +703,8 @@ def _status_run(record, original):
     return record if record.get("status") == "RUNNING" else None
 
 
-def _read_only_temp_root():
-    # Unlike tempfile.gettempdir(), this never probes a directory by creating files.
-    root = tempfile.tempdir or next((os.environ[k] for k in ("TMPDIR", "TEMP", "TMP")
-                                    if os.environ.get(k)), "/tmp")
-    return Path(root).resolve()
-
-
 def _preview_scratch(record, project, run_id):
-    parent = _read_only_temp_root()
+    parent = _verify_temp_root(record.get("temp_root"))
     for part in ("engineering-skills-lab", project, token(record["task"])):
         parent = parent / part
         info = parent.lstat()
@@ -693,6 +725,7 @@ def cleanup(run_id, apply, verify_legacy_release=None):
         if (record.get("project") != project or record.get("run") != run_id
                 or record.get("status") not in ("PASS", "FAIL") or not record.get("scratch")):
             raise ValueError("Could not verify ownership or completion")
+        root = _verify_temp_root(record.get("temp_root"))
         if record.get("cleaned"):
             return {"status": "CLEANED"}
         def valid_interrupted_receipt(data):
@@ -710,7 +743,7 @@ def cleanup(run_id, apply, verify_legacy_release=None):
             raise ValueError("Cleanup receipt conflicts with existing scratch")
         if _cleanup_receipt(record, original):
             return {"status": "CLEANED"}
-        scratch = (scratch_parent(project, token(record["task"])) / run_id if apply
+        scratch = (scratch_parent(project, token(record["task"]), root) / run_id if apply
                    else _preview_scratch(record, project, run_id))
         info = scratch.lstat()
         if (str(scratch) != record["scratch"] or not stat.S_ISDIR(info.st_mode)
@@ -719,6 +752,7 @@ def cleanup(run_id, apply, verify_legacy_release=None):
         if any(scratch.iterdir()):
             return {"status": "CLEANUP_PENDING", "reason": "Directory is not empty"}
         if apply:
+            _verify_temp_root(record.get("temp_root"))
             scratch.rmdir()
             _publish_cleanup_receipt(record, original)
         return {"status": "CLEANED" if apply else "WOULD_REMOVE", "scratch": str(scratch)}

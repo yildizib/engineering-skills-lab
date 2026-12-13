@@ -86,6 +86,49 @@ class BundleTests(unittest.TestCase):
         self.assertFalse(lock.exists())
         self.assertEqual(sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*")), before)
 
+    def test_changed_temporary_root_blocks_bundle_preview_and_doctor(self):
+        temp_root = self.base / "chosen-temp"
+        temp_root.mkdir()
+        root = temp_root / "engineering-skills-lab" / "offline-bundles" / ("b" * 32)
+        root.mkdir(mode=0o700, parents=True)
+        with patch.object(tempfile, "tempdir", str(temp_root)):
+            identifier = bundle.stage(root, self.verify)
+            preview = bundle.preview_rollback(root, identifier, self.verify)
+            temp_root.rename(self.base / "old-temp")
+            temp_root.mkdir()
+            (self.base / "old-temp" / "engineering-skills-lab").rename(temp_root / "engineering-skills-lab")
+            with self.assertRaisesRegex(ValueError, "root binding"):
+                bundle.preview_rollback(root, identifier, self.verify)
+            self.assertEqual(bundle.doctor(root, identifier, "OpenCode", "fixture", "config", "tool",
+                                           verify=self.verify)["integrity"], "DEGRADED")
+            with self.assertRaisesRegex(ValueError, "root binding"):
+                bundle.rollback(root, preview, self.verify)
+        self.assertTrue((root / "bundles" / identifier).is_dir())
+
+    def test_fresh_process_temp_fallback_preview_doctor_and_rollback(self):
+        root = self.base / "engineering-skills-lab" / "offline-bundles" / ("c" * 32)
+        root.mkdir(mode=0o700, parents=True)
+        env = dict(os.environ, TMPDIR=str(self.base / "missing"), TEMP=str(self.base))
+        env.pop("TMP", None)
+        env["ENGINEERING_SKILLS_LAB_HOME"] = str(self.base / "lab-home")
+        bootstrap = ("import sys\nfrom scripts import guard_bundle as b\n"
+                     "from pathlib import Path\nroot=Path(sys.argv[1]);verify=lambda *args:True\n")
+        def run(code, *args):
+            return subprocess.run([sys.executable, "-B", "-c", bootstrap + code, str(root), *args],
+                                  env=env, text=True, capture_output=True, check=True).stdout.strip()
+        identifier = run("print(b.stage(root,verify))\n")
+        def tree():
+            return sorted((str(p.relative_to(root)), p.lstat().st_ino, p.lstat().st_nlink,
+                           p.lstat().st_mtime_ns) for p in root.rglob("*"))
+        before = tree()
+        self.assertEqual(run("print(b.preview_rollback(root,sys.argv[2],verify).identifier)\n", identifier),
+                         identifier)
+        self.assertEqual(run("print(b.doctor(root,sys.argv[2],'fixture','1','config','tool',verify=verify)"
+                             "['integrity'])\n", identifier), "VERIFIED")
+        self.assertEqual(tree(), before)
+        self.assertEqual(run("p=b.preview_rollback(root,sys.argv[2],verify);print(b.rollback(root,p,verify))\n",
+                             identifier), "ROLLED_BACK")
+
     def test_rollback_resumes_and_preserves_lock_and_receipt(self):
         identifier = bundle.stage(self.root, self.verify)
         preview = bundle.preview_rollback(self.root, identifier, self.verify)
