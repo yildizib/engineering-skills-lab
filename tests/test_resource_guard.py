@@ -168,6 +168,73 @@ class Resources(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             guard.cleanup(result["run"], True, verify_legacy_release=lambda *args: True)
 
+    def test_post_link_crash_retries_in_fresh_process_for_cleanup_and_evidence(self):
+        result, _ = self.run_job("pass", scratch=True)
+        identifier = result["run"]
+        path = guard.STATE / ("run-" + identifier + ".json")
+        original = path.read_bytes()
+        bootstrap = (
+            "import importlib.util,os,sys,tempfile\n"
+            "tempfile.tempdir=sys.argv[2]\n"
+            "s=importlib.util.spec_from_file_location('g',sys.argv[1]);"
+            "g=importlib.util.module_from_spec(s);s.loader.exec_module(g)\n"
+        )
+        crash = ("link=os.link\n"
+                 "def interrupt(*args,**kwargs):\n link(*args,**kwargs);os._exit(71)\n"
+                 "os.link=interrupt\n")
+        def child(code):
+            return subprocess.run([sys.executable, "-B", "-c", bootstrap + code,
+                                   guard.__file__, str(self.root), identifier],
+                                  text=True, capture_output=True)
+        reconcile = "print(g.reconcile_legacy_output(sys.argv[3],lambda *args:'c'*64))\n"
+        self.assertEqual(child(crash + reconcile).returncode, 71)
+        evidence = guard.STATE / ("legacy-output-" + identifier + ".json")
+        self.assertEqual(evidence.stat().st_nlink, 2)
+        retried = child(reconcile)
+        self.assertEqual(retried.returncode, 0, retried.stderr)
+        self.assertEqual(retried.stdout.strip(), "RECONCILED")
+        self.assertEqual(evidence.stat().st_nlink, 1)
+        cleanup = "print(g.cleanup(sys.argv[3],True,verify_legacy_release=lambda *args:True)['status'])\n"
+        self.assertEqual(child(crash + cleanup).returncode, 71)
+        receipt = guard.STATE / ("cleanup-" + identifier + ".json")
+        self.assertEqual(receipt.stat().st_nlink, 2)
+        retried = child(cleanup)
+        self.assertEqual(retried.returncode, 0, retried.stderr)
+        self.assertEqual(retried.stdout.strip(), "CLEANED")
+        self.assertEqual(receipt.stat().st_nlink, 1)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_status_reports_receipt_conflict_without_hiding_other_runs(self):
+        conflict, _ = self.run_job("pass", scratch=True)
+        self.assertEqual(guard.cleanup(conflict["run"], True, lambda *args: True)["status"], "CLEANED")
+        Path(conflict["scratch"]).mkdir()
+        healthy, _ = self.run_job("pass", scratch=True)
+        before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                  for p in guard.STATE.iterdir() if p.is_file()}
+        status = self.cli("status")[0]
+        runs = {r["run"]: r for r in status["runs"]}
+        self.assertIn(healthy["run"], runs)
+        self.assertEqual(runs[conflict["run"]]["cleanup_conflict"],
+                         "unverifiable_or_conflicting_receipt")
+        after = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                 for p in guard.STATE.iterdir() if p.is_file()}
+        self.assertEqual(after, before)
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            guard.cleanup(conflict["run"], True, lambda *args: True)
+
+    def test_interrupted_publication_rejects_unowned_link_name(self):
+        result, _ = self.run_job("pass", scratch=True)
+        guard.cleanup(result["run"], True, lambda *args: True)
+        receipt = guard.STATE / ("cleanup-" + result["run"] + ".json")
+        unrelated = guard.STATE / "user-file"
+        os.link(receipt, unrelated)
+        before = receipt.read_bytes()
+        with self.assertRaisesRegex(ValueError, "interrupted publication"):
+            guard.cleanup(result["run"], True, lambda *args: True)
+        self.assertEqual(receipt.read_bytes(), before)
+        self.assertEqual(unrelated.read_bytes(), before)
+        self.assertEqual(receipt.stat().st_nlink, 2)
+
     def test_symlink_or_unfinished_record_blocks_cleanup(self):
         result, _ = self.run_job("exit(1)", scratch=True)
         scratch = Path(result["scratch"])

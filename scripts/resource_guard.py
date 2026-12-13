@@ -63,6 +63,54 @@ def _read_owned_record(path):
         os.close(fd)
 
 
+def _recover_published_link(path, prefix, validate):
+    """Finish an interrupted no-clobber link while holding the heavy lock."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return
+    try:
+        directory = STATE.lstat()
+        info = os.fstat(fd)
+        if info.st_nlink == 1:
+            return
+        if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+                or directory.st_mode & 0o022 or not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 2
+                or info.st_size > 65536):
+            raise ValueError("Unverifiable interrupted publication")
+        data = os.read(fd, 65537)
+        if len(data) > 65536 or not validate(data):
+            raise ValueError("Unverifiable interrupted publication")
+        pattern = re.compile(re.escape(prefix) + r"[a-f0-9]{32}\.tmp")
+        matches = []
+        for candidate in STATE.iterdir():
+            if not pattern.fullmatch(candidate.name):
+                continue
+            entry = candidate.lstat()
+            if (entry.st_dev, entry.st_ino) == (info.st_dev, info.st_ino):
+                matches.append(candidate)
+        named = path.lstat()
+        if len(matches) != 1 or (named.st_dev, named.st_ino) != (info.st_dev, info.st_ino):
+            raise ValueError("Unverifiable interrupted publication")
+        temporary_info = matches[0].lstat()
+        current = os.fstat(fd)
+        if ((temporary_info.st_dev, temporary_info.st_ino) != (info.st_dev, info.st_ino)
+                or (current.st_dev, current.st_ino, current.st_nlink, current.st_size,
+                    current.st_mtime_ns, current.st_ctime_ns)
+                != (info.st_dev, info.st_ino, info.st_nlink, info.st_size,
+                    info.st_mtime_ns, info.st_ctime_ns)):
+            raise ValueError("Interrupted publication changed")
+        matches[0].unlink()
+        directory_fd = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        os.close(fd)
+
+
 def _ambiguous_terminal(path, record):
     return (re.fullmatch(r"run-[a-f0-9]{32}\.json", path.name) is not None
             and record.get("status") in ("PASS", "FAIL")
@@ -183,6 +231,16 @@ def reconcile_legacy_output(run_id, verify=None):
         sidecar = STATE / ("legacy-output-" + run_id + ".json")
         payload = {"version": 1, "run": run_id, "record_sha256": hashlib.sha256(data).hexdigest(),
                    "evidence": reference}
+        def valid_interrupted_evidence(raw):
+            try:
+                candidate = json.loads(raw)
+                return (isinstance(candidate, dict) and set(candidate) == set(payload)
+                        and all(candidate[k] == payload[k] for k in ("version", "run", "record_sha256"))
+                        and isinstance(candidate["evidence"], str)
+                        and re.fullmatch("[a-f0-9]{64}", candidate["evidence"]) is not None)
+            except (ValueError, TypeError):
+                return False
+        _recover_published_link(sidecar, ".legacy-output-", valid_interrupted_evidence)
         temporary = STATE / (".legacy-output-" + uuid.uuid4().hex + ".tmp")
         output = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
@@ -526,15 +584,19 @@ def _cleanup_receipt_path(run_id):
     return STATE / ("cleanup-" + run_id + ".json")
 
 
+def _cleanup_receipt_payload(record, original):
+    return {"version": 1, "run": record["run"],
+            "record_sha256": hashlib.sha256(original).hexdigest(),
+            "scratch": record["scratch"], "device": record["device"], "inode": record["inode"]}
+
+
 def _cleanup_receipt(record, original):
     receipt = _cleanup_receipt_path(record["run"])
     try:
         data, _ = _read_owned_record(receipt)
     except FileNotFoundError:
         return False
-    expected = {"version": 1, "run": record["run"],
-                "record_sha256": hashlib.sha256(original).hexdigest(),
-                "scratch": record["scratch"], "device": record["device"], "inode": record["inode"]}
+    expected = _cleanup_receipt_payload(record, original)
     if json.loads(data) != expected:
         raise ValueError("Unverifiable cleanup receipt")
     try:
@@ -545,9 +607,7 @@ def _cleanup_receipt(record, original):
 
 
 def _publish_cleanup_receipt(record, original):
-    payload = {"version": 1, "run": record["run"],
-               "record_sha256": hashlib.sha256(original).hexdigest(),
-               "scratch": record["scratch"], "device": record["device"], "inode": record["inode"]}
+    payload = _cleanup_receipt_payload(record, original)
     temporary = STATE / (".cleanup-" + uuid.uuid4().hex + ".tmp")
     output = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
@@ -566,6 +626,17 @@ def _publish_cleanup_receipt(record, original):
         temporary.unlink(missing_ok=True)
 
 
+def _status_run(record, original):
+    if record.get("scratch") and not record.get("cleaned"):
+        try:
+            cleaned = _cleanup_receipt(record, original)
+        except (OSError, ValueError, TypeError, KeyError):
+            return {**record, "cleanup_conflict": "unverifiable_or_conflicting_receipt"}
+        if not cleaned:
+            return record
+    return record if record.get("status") == "RUNNING" else None
+
+
 def cleanup(run_id, apply, verify_legacy_release=None):
     if not re.fullmatch("[a-f0-9]{32}", run_id):
         raise ValueError("Invalid run ID")
@@ -579,6 +650,12 @@ def cleanup(run_id, apply, verify_legacy_release=None):
             raise ValueError("Could not verify ownership or completion")
         if record.get("cleaned"):
             return {"status": "CLEANED"}
+        def valid_interrupted_receipt(data):
+            try:
+                return json.loads(data) == _cleanup_receipt_payload(record, original)
+            except (ValueError, TypeError):
+                return False
+        _recover_published_link(_cleanup_receipt_path(run_id), ".cleanup-", valid_interrupted_receipt)
         if _cleanup_receipt(record, original):
             return {"status": "CLEANED"}
         parent = scratch_parent(project, token(record["task"]))
@@ -715,8 +792,8 @@ def main():
         records = [(json.loads(data), data) for _, data in records]
         resources = [json.loads(p.read_text()) for p in STATE.glob("resource-*.json")]
         if args.action == "status":
-            return {"runs": [r for r, data in records if r["status"] == "RUNNING"
-                             or r.get("scratch") and not r.get("cleaned") and not _cleanup_receipt(r, data)],
+            runs = [_status_run(r, data) for r, data in records]
+            return {"runs": [r for r in runs if r is not None],
                     "resources": [r for r in resources if r["status"] != "CLEANED"]}, 0
         own = [r for r, _ in records if r["project"] == project]
         return {"project": project, "runs": len(own),
