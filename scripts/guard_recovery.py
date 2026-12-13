@@ -129,6 +129,8 @@ def _owner_reconcile(kind, identifier, verify):
         with guard_capacity.records_lock() if kind == "capacity" else nullcontext():
             before = os.stat(name, dir_fd=directory, follow_symlinks=False)
             record = _read_record(directory, name)
+            if kind == "run" and v1._legacy_output_failure(v1.STATE / name, record):
+                raise ValueError("Use evidence-preserving legacy reconciliation")
             field = "run" if kind == "run" else "id" if kind == "capacity" else "request"
             if record.get(field) != identifier:
                 raise ValueError("Record identity mismatch")

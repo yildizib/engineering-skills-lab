@@ -104,6 +104,16 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(json.loads(run.read_text())["status"], "PASS")
         self.assertEqual(json.loads(capacity.read_text())["status"], "CLOSED")
 
+    def test_legacy_output_recovery_cannot_rewrite_evidence_bound_record(self):
+        identifier = "a" * 32
+        path = self.write("run-" + identifier + ".json",
+                          {"run": identifier, "pid": 123, "status": "UNKNOWN", "unverified": True})
+        original = path.read_bytes()
+        with patch.object(v1, "require_verified_transition"):
+            with self.assertRaisesRegex(ValueError, "evidence-preserving"):
+                recovery.reconcile("run", identifier, proof("FAIL"))
+        self.assertEqual(path.read_bytes(), original)
+
     def test_missing_identity_changed_record_and_transition_gate_fail_closed(self):
         rid = "e" * 32
         path = self.write("run-" + rid + ".json", {"run": rid, "status": "UNKNOWN"})

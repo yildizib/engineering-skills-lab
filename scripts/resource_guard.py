@@ -522,17 +522,64 @@ def execute(args, verify_quiescent=None, verify_legacy_release=None):
             save(path, record)
 
 
+def _cleanup_receipt_path(run_id):
+    return STATE / ("cleanup-" + run_id + ".json")
+
+
+def _cleanup_receipt(record, original):
+    receipt = _cleanup_receipt_path(record["run"])
+    try:
+        data, _ = _read_owned_record(receipt)
+    except FileNotFoundError:
+        return False
+    expected = {"version": 1, "run": record["run"],
+                "record_sha256": hashlib.sha256(original).hexdigest(),
+                "scratch": record["scratch"], "device": record["device"], "inode": record["inode"]}
+    if json.loads(data) != expected:
+        raise ValueError("Unverifiable cleanup receipt")
+    try:
+        Path(record["scratch"]).lstat()
+    except FileNotFoundError:
+        return True
+    raise ValueError("Cleanup receipt conflicts with existing scratch")
+
+
+def _publish_cleanup_receipt(record, original):
+    payload = {"version": 1, "run": record["run"],
+               "record_sha256": hashlib.sha256(original).hexdigest(),
+               "scratch": record["scratch"], "device": record["device"], "inode": record["inode"]}
+    temporary = STATE / (".cleanup-" + uuid.uuid4().hex + ".tmp")
+    output = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(output, "w") as stream:
+            json.dump(payload, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, _cleanup_receipt_path(record["run"]))
+        temporary.unlink()
+        directory = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def cleanup(run_id, apply, verify_legacy_release=None):
     if not re.fullmatch("[a-f0-9]{32}", run_id):
         raise ValueError("Invalid run ID")
     with reservation(verify_legacy_release=verify_legacy_release):
         path = STATE / f"run-{run_id}.json"
-        record = json.loads(path.read_text())
+        original, _ = _read_owned_record(path)
+        record = json.loads(original)
         project = project_id()
         if (record.get("project") != project or record.get("run") != run_id
                 or record.get("status") not in ("PASS", "FAIL") or not record.get("scratch")):
             raise ValueError("Could not verify ownership or completion")
         if record.get("cleaned"):
+            return {"status": "CLEANED"}
+        if _cleanup_receipt(record, original):
             return {"status": "CLEANED"}
         parent = scratch_parent(project, token(record["task"]))
         scratch = parent / run_id
@@ -544,8 +591,7 @@ def cleanup(run_id, apply, verify_legacy_release=None):
             return {"status": "CLEANUP_PENDING", "reason": "Directory is not empty"}
         if apply:
             scratch.rmdir()
-            record["cleaned"] = True
-            save(path, record)
+            _publish_cleanup_receipt(record, original)
         return {"status": "CLEANED" if apply else "WOULD_REMOVE", "scratch": str(scratch)}
 
 
@@ -665,13 +711,14 @@ def main():
         return {name: shutil.which(name) for name in TOOLS}, 0
     if args.action in ("report", "status"):
         project = project_id()
-        records = [json.loads(p.read_text()) for p in STATE.glob("run-*.json")]
+        records = [(p, p.read_bytes()) for p in STATE.glob("run-*.json")]
+        records = [(json.loads(data), data) for _, data in records]
         resources = [json.loads(p.read_text()) for p in STATE.glob("resource-*.json")]
         if args.action == "status":
-            return {"runs": [r for r in records if r["status"] == "RUNNING"
-                             or r.get("scratch") and not r.get("cleaned")],
+            return {"runs": [r for r, data in records if r["status"] == "RUNNING"
+                             or r.get("scratch") and not r.get("cleaned") and not _cleanup_receipt(r, data)],
                     "resources": [r for r in resources if r["status"] != "CLEANED"]}, 0
-        own = [r for r in records if r["project"] == project]
+        own = [r for r, _ in records if r["project"] == project]
         return {"project": project, "runs": len(own),
                 "resources": [r for r in resources if r["owner"].startswith(project + ":")],
                 "successful": sum(r["status"] == "PASS" for r in own)}, 0

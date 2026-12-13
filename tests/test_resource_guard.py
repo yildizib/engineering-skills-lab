@@ -117,6 +117,57 @@ class Resources(unittest.TestCase):
         self.assertFalse(scratch.exists())
         self.assertEqual(cleanup(True)["status"], "CLEANED")
 
+    def test_cleanup_preserves_reconciled_record_and_digest_bound_admission(self):
+        result, _ = self.run_job("pass", scratch=True)
+        path = guard.STATE / ("run-" + result["run"] + ".json")
+        original = path.read_bytes()
+        digest = hashlib.sha256(original).hexdigest()
+        self.assertEqual(guard.reconcile_legacy_output(result["run"], lambda *args: "c" * 64),
+                         "RECONCILED")
+        def verify(record, candidate_digest, reference, binding):
+            return (record["run"] == result["run"] and candidate_digest == digest
+                    and reference == "c" * 64)
+        self.assertEqual(guard.cleanup(result["run"], True, verify)["status"], "CLEANED")
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(guard.cleanup(result["run"], True, verify)["status"], "CLEANED")
+        self.assertEqual(path.read_bytes(), original)
+        Path(result["scratch"]).mkdir()
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            guard.cleanup(result["run"], True, verify)
+        self.assertTrue(Path(result["scratch"]).is_dir())
+        Path(result["scratch"]).rmdir()
+        args = argparse.Namespace(command=[sys.executable, "-c", "open('after-cleanup','w').write('ok')"],
+                                  task="fixture", scratch=False, volume=[], peak_gib=1,
+                                  artifact=None, image=None, fingerprint=None, download=False)
+        self.assertEqual(guard.execute(args, verify_quiescent=lambda *args: "d" * 64,
+                                       verify_legacy_release=verify)[1], 0)
+        self.assertEqual(Path("after-cleanup").read_text(), "ok")
+
+    def test_cleanup_conflicting_receipt_cannot_remove_scratch(self):
+        result, _ = self.run_job("pass", scratch=True)
+        scratch = Path(result["scratch"])
+        path = guard.STATE / ("run-" + result["run"] + ".json")
+        original = path.read_bytes()
+        receipt = guard.STATE / ("cleanup-" + result["run"] + ".json")
+        receipt.write_text('{"record_sha256":"stale"}')
+        with self.assertRaisesRegex(ValueError, "cleanup receipt"):
+            guard.cleanup(result["run"], True, verify_legacy_release=lambda *args: True)
+        self.assertTrue(scratch.is_dir())
+        self.assertEqual(receipt.read_text(), '{"record_sha256":"stale"}')
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_cleanup_interruption_after_removal_does_not_fabricate_receipt(self):
+        result, _ = self.run_job("pass", scratch=True)
+        path = guard.STATE / ("run-" + result["run"] + ".json")
+        original = path.read_bytes()
+        with patch.object(guard.os, "link", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                guard.cleanup(result["run"], True, verify_legacy_release=lambda *args: True)
+        self.assertFalse((guard.STATE / ("cleanup-" + result["run"] + ".json")).exists())
+        self.assertEqual(path.read_bytes(), original)
+        with self.assertRaises(FileNotFoundError):
+            guard.cleanup(result["run"], True, verify_legacy_release=lambda *args: True)
+
     def test_symlink_or_unfinished_record_blocks_cleanup(self):
         result, _ = self.run_job("exit(1)", scratch=True)
         scratch = Path(result["scratch"])
