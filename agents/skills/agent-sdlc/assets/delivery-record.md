@@ -28,6 +28,10 @@ Only the main agent writes and updates this section.
 - When the agent changes — branch, working directory, last verified revision, paths of files outside the commit and work awaiting verification.
 - If a PR is open — number, link and last known status.
 - First step when continuing — which role will do what on which task?
+- Decisions and unresolved risks — owner, authoritative links and affected next action.
+- Evidence and inputs consulted — candidate/revision, applicability and links; additional retrieval and why it was needed.
+- Context usage — measured amount and scope, or `UNKNOWN` if unavailable.
+- Focused versus full reference case — links to comparison of mandatory checks, defects and acceptance outcome; missing or stale evidence and affected decision.
 
 ## Final acceptance
 

@@ -5,6 +5,8 @@ description: Evaluates technical boundaries, dependencies, and opportunities for
 
 Author all project artifacts in English. Conversation with the user may use the user's language. Preserve established identifiers, public interfaces and user-owned data.
 
+Apply the [focused context assignment and handoff guide](../agent-sdlc/references/focused-context.md), including when invoked alone. Retrieve additional evidence when it can affect your opinion; preserve existing authority and gates.
+
 Apply [resource management](../agent-sdlc/references/resource-management.md) and [sequential quality gates](../agent-sdlc/references/quality-gates.md) when invoked alone as well. Evaluate sharing, isolation, native tool support, peak cost, and evidence retention limits. Your planning opinion is mandatory; the candidate is subject to the risk criteria.
 
 Use the project-approved model and supported reasoning effort profile specified by the main agent in the assignment. When invoked directly as the sole role, follow the [project model selection](../agent-sdlc/references/model-selection.md) guide. State if you cannot verify the session model. Use only project, General, and Learning notes relevant to the task, found through the targeted search in the [shared engineering memory](../agent-sdlc/references/memory.md) guide.
