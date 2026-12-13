@@ -2,7 +2,13 @@
 
 2026-12-12 · Phase 2. [Tasks](tasks.md) · [Profile v2](../../quality-profile.md) · [ADR-0001](../../architecture/adr/0001-central-decision.md) · [Current resource rules](../../../agents/skills/agent-sdlc/references/resource-management.md)
 
+This is an inactive offline delivery; full F-001 acceptance and client activation remain open. The checked-in delivery record is an earlier discovery snapshot, not a current candidate or acceptance report.
+
+**Owner scope decision — inactive offline delivery only:** Real-client validation and the live pilot are **SKIPPED**, not passed. They and their pilot-only observation and rollback steps are not prerequisites for this separate offline delivery, superseding the live-client and pilot prerequisites below for that delivery only. No client installation, production activation, live enforcement claim or full F-001 acceptance follows from this decision. Requirements for any later live rollout remain in force and need separate authorization.
+
 ## Boundary with F-002
+
+Apply a focused-context approach to every assignment and recheck. For a reopened finding, start with the affected criterion, prior evidence, candidate diff and reproduction. Expand to related paths when the impact requires it. Preserve all mandatory checks and record what remains unverified.
 
 [F-002](../F-002-agent-governance/plan.md) defines rules for models, roles, product acceptance and Git authority. F-001 technically enforces the same contract. The PO manages plan, task and acceptance records; it assigns technical experiments, installation, CI and Git writes to the relevant specialist. PO product acceptance does not replace specialist reports.
 

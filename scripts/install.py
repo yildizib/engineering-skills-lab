@@ -126,7 +126,8 @@ def install_guard(root):
         if (folder.is_symlink() or folder.stat().st_uid != os.getuid()
                 or folder.stat().st_mode & 0o022):
             raise ValueError(f"Unsafe Lab directory: {folder}")
-    data = Path(__file__).with_name("resource_guard.py").read_bytes()
+    # F-001 is not activated: keep distributing the original v1 runtime.
+    data = Path(__file__).with_name("resource_guard_v1.py").read_bytes()
     target = home / "runtime" / ("v1-" + digest(data) + ".py")
     entry = home / "bin/resource-guard"
     fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY)
