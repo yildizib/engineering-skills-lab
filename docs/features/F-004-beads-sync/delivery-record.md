@@ -4,11 +4,17 @@
 
 ## Current handoff note
 
+2026-12-14 — 2/11 completed. Owner superseded the early Developer fallback: only the PO may write project tasks, including notes, assignments, status and closure. Specialist reports are inputs, not authorization to mark tasks complete. The initial 11 records predate this clarification. Reuse their IDs. T2 reopened for the PO-only workflow.
+
+2026-12-14 — 2/11 completed. T3 Reviewer FAIL on `0ad9ce5` for K3/K4. The PO confirmed the exact T0 mapping with an explicit main-workspace MCP read; ordinary closure was rejected for the same actor mismatch as the CLI. Await architectural guidance and a verified path preserving the assignment and actual actor. No publication.
+
+2026-12-14 — 3/11 completed. Review `0ad9ce592eb9e3b1c9e2fc5563639f6b060e44b7` against `b233ac687565753cb593346c673d154659cb27ec`. T2 Developer verified staged Guard `[]`, whitespace and scoped links. The 11 main database IDs in T0–T10 order have prefix `engineering-skills-lab-` and suffixes `qad`, `oig`, `4oh`, `kob`, `6js`, `c9c`, `65h`, `vlk`, `phf`, `a4r`, `tu0`. The first attempted closure was rejected due to actor mismatch. Reconcile in dependency order.
+
 2026-12-14 — 2/11 completed. T1 Architect approved the two-guide design. T2 Developer to synchronize the table via verified CLI and freeze the local candidate. `feat/f-004-beads-sync` in `engineering-skills-lab-f-004` starts from `b233ac687565753cb593346c673d154659cb27ec`. The owner authorized the normal GitHub flow after tests. No PR yet.
 
 ## Evidence
 
-T0 Developer confirmed the main database location and local-data protection. An exact CLI query for `lab:F-004/T0` returned no existing issue. MCP context showed the main workspace but did not consistently report a database. The PO must use the verified specialist fallback and check the returned IDs.
+T0 Developer confirmed the main database location and local-data protection. An exact CLI query for `lab:F-004/T0` returned no existing issue. MCP context showed the main workspace but did not consistently report a database. The PO uses the direct task-scoped CLI fallback and checks the returned IDs.
 
 | Criterion | Required evidence | Result |
 |---|---|---|
