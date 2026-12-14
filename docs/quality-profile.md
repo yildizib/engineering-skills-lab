@@ -33,6 +33,8 @@ Git profile: user approval on 2026-12-12. The PO assigns local Git, task branche
 
 ## Preparation
 
+2026-12-14 — F-004/T0: Developer verified local-data ignore protection in `engineering-skills-lab-f-004` and main `.beads/embeddeddolt` via `bd where --json`. Project-specific Serena activation unverified; local search fallback succeeded. MCP context varies by session. Verify each workspace before use; the current MCP catalog lacks exact external-reference lookup/creation and dependency removal. Delegate these CLI operations on the verified main database. Use disposable isolated data for behavioral tests.
+
 2026-12-12 T0a — Developer Terra, low requested. Serena Python active at repo root; Context Mode, RTK measurement, Basic Memory project access, ccusage offline report and Git ignore check succeeded. Some model prices are missing. Beads CLI `.beads/embeddeddolt` verified; MCP database `NOT SET`, use CLI until verified. Recheck in a new worktree.
 
 RTK, Context Mode and Basic Memory access were observed during planning. User exception on 2026-12-12: the first Developer may only complete [shared tooling preparation](../agents/skills/agent-sdlc/references/shared-tools.md) and provide evidence. Architecture and development wait for this preparation. F-002/T4 corrects technical preparation left to the PO in the guide. Do not install in pilot projects or global settings.
