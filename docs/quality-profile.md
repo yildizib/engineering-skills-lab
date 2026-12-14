@@ -40,3 +40,6 @@ Git profile: user approval on 2026-12-12. The PO assigns local Git, task branche
 2026-12-12 T0a — Developer Terra, low requested. Serena Python active at repo root; Context Mode, RTK measurement, Basic Memory project access, ccusage offline report and Git ignore check succeeded. Some model prices are missing. Beads CLI `.beads/embeddeddolt` verified; MCP database `NOT SET`, use CLI until verified. Recheck in a new worktree.
 
 RTK, Context Mode and Basic Memory access were observed during planning. User exception on 2026-12-12: the first Developer may only complete [shared tooling preparation](../agents/skills/agent-sdlc/references/shared-tools.md) and provide evidence. Architecture and development wait for this preparation. F-002/T4 corrects technical preparation left to the PO in the guide. Do not install in pilot projects or global settings.
+## FIX-001 preparation
+
+2026-12-14 — Developer verified the isolated `engineering-skills-lab-fix-001` worktree at `a240067`, main Beads database and local-data protections. `.agents` is the tracked link to `agents`, not local generated data. RTK, Context Mode, Basic Memory, Beads and ccusage were available. Serena activation unverified; local Markdown search fallback used. Existing gates apply.
