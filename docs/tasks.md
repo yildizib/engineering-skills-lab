@@ -19,3 +19,9 @@
 | ID | Work | Priority | Phase | Mandatory | Status | Records |
 |---|---|---|---|---|---|---|
 | F-003 | Focused context across roles and handoffs | P1 | 3 | Yes | In progress | [Plan](features/F-003-focused-context/plan.md) · [Tasks](features/F-003-focused-context/tasks.md) |
+
+## Phase 4
+
+| ID | Work | Priority | Phase | Mandatory | Status | Records |
+|---|---|---|---|---|---|---|
+| F-004 | PO-owned Beads synchronization | P1 | 4 | Yes | In progress | [Plan](features/F-004-beads-sync/plan.md) · [Tasks](features/F-004-beads-sync/tasks.md) |
