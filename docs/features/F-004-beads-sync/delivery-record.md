@@ -4,6 +4,8 @@
 
 ## Current handoff note
 
+2026-12-14 — 2/11 completed. `6d65385` addresses PO-only reconciliation. T2 continues with owner-approved K5. Assignment example: `Developer · F-004/T2 · Standardize agent titles`. The PO verified closure of T0 and T1 with original IDs, notes, reasons and assignees after isolated verification of refusal, stale revision rejection and guarded success. T3 awaits the combined candidate.
+
 2026-12-14 — 2/11 completed. Owner superseded the early Developer fallback: only the PO may write project tasks, including notes, assignments, status and closure. Specialist reports are inputs, not authorization to mark tasks complete. The initial 11 records predate this clarification. Reuse their IDs. T2 reopened for the PO-only workflow.
 
 2026-12-14 — 2/11 completed. T3 Reviewer FAIL on `0ad9ce5` for K3/K4. The PO confirmed the exact T0 mapping with an explicit main-workspace MCP read; ordinary closure was rejected for the same actor mismatch as the CLI. Await architectural guidance and a verified path preserving the assignment and actual actor. No publication.
@@ -22,6 +24,7 @@ T0 Developer confirmed the main database location and local-data protection. An 
 | K2 | Stable identity and sidebar details | UNKNOWN |
 | K3 | Transitions and terminal outcomes | UNKNOWN |
 | K4 | Database binding, failure handling and recovery | UNKNOWN |
+| K5 | Role, task ID and meaningful purpose in subagent descriptions | UNKNOWN |
 
 ## Final acceptance
 
