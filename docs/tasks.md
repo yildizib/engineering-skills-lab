@@ -24,4 +24,5 @@
 
 | ID | Work | Priority | Phase | Mandatory | Status | Records |
 |---|---|---|---|---|---|---|
-| F-004 | PO-owned Beads synchronization | P1 | 4 | Yes | In progress | [Plan](features/F-004-beads-sync/plan.md) · [Tasks](features/F-004-beads-sync/tasks.md) |
+| F-004 | PO-owned Beads synchronization | P1 | 4 | Yes | Completed | [Plan](features/F-004-beads-sync/plan.md) · [Tasks](features/F-004-beads-sync/tasks.md) |
+| FIX-001 | Report cleanup before completion | P1 | 4 | Yes | In progress | [Plan](fixes/FIX-001-closure-report/plan.md) · [Tasks](fixes/FIX-001-closure-report/tasks.md) |

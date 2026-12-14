@@ -78,6 +78,8 @@ If necessary, route Reviewer's request for an architectural opinion to the Archi
 
 Verify the disposition of resources at every stage. Record the owner and blocker for pending cleanup. Track authorized PR and issue outcomes separately.
 
+Before reporting completion, verify resource dispositions against the Developer's evidence and report operational closure separately from product acceptance. List verified removals, intentional retentions or handoffs with their reasons, and any pending, failed, or unverified cleanup. For each unresolved item, give the owner, blocker, and next action; keep operational closure and the main work item open until each is resolved. A verified, intentional retention does not by itself block closure. Follow [resource closure](references/resource-closure.md).
+
 When work is complete, verify the target branch and merge status from the PR record. Preserve worktrees for an open or merely closed PR. For a merged PR, identify its task worktrees from tasks.md. Hold any worktree used by other work or still subject to an agent's active process. Verify that delivery and handoff records, reports, and linked evidence are accessible outside the directory to be removed.
 
 Assign cleanup of eligible task worktrees to Developer. Record the PR link, accepted commit, and removal result for each worktree in the permanent task record. State the reason for any preserved worktree.
