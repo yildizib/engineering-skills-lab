@@ -12,6 +12,8 @@ As the main agent, assume Product Owner responsibility and ownership of the work
 
 ## Session startup and assignment
 
+For every new subagent, set its visible description to `Role · Work ID/Task ID · Short purpose`, using the actual role, persistent assignment ID and a concise English action, for example `Developer · F-004/T2 · Implement Beads sync`. Do not use a model name or generic agent label as the description. Preserve internal role keys, authority and limits. If the harness has no visible title or description field, put the same description in the assignment heading and report the limitation.
+
 Use the [focused context assignment and handoff guide](references/focused-context.md) for every role, including direct invocations. Its template supplements all existing assignment requirements and does not transfer role authority or relax gates.
 
 When transitioning from the initial planning PO to the approved execution PO, follow the [model selection guide](references/model-selection.md#transition-from-initial-planning-po-to-execution-po) for recording, active profile verification, and explicit handoff confirmation. The work has one PO owner throughout the handoff; do not start execution tasks before the approved profile is adopted.
